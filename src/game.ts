@@ -290,6 +290,11 @@ export class Game {
         const x = at.x + (tip.x - at.x) * t;
         if (Math.abs(x - WORLD.comboStumpX) <= 0.85) return { x, y: top };
       }
+      // 侧面碰撞：撞上桩身直接弹开，不能穿模。
+      const dx = at.x - WORLD.comboStumpX;
+      if (Math.abs(dx) <= 0.78 && at.y < top && at.y > top - 1.0) {
+        return { x: WORLD.comboStumpX + Math.sign(dx || 1) * 0.78, y: at.y };
+      }
     } else if (this.mode === 'target') {
       if (distance(tip, { x: WORLD.targetX, y: this.stage.discY }) <= 1.05) return { x: tip.x, y: tip.y };
     } else if (this.mode === 'arcade') {
@@ -452,6 +457,10 @@ export class Game {
     }
 
     if (this.mode === 'combo') {
+      if (Math.abs(hit.y - WORLD.comboStumpY) > 0.001) {
+        this.fail('撞上木桩侧面', hit);
+        return;
+      }
       if (dir.y >= -0.35) {
         this.fail('刀尖没朝下', hit);
         return;
@@ -548,7 +557,8 @@ export class Game {
     if (this.object && this.phase === 'flying') {
       const dir = this.bladeDir();
       const stuck = this.object;
-      stuck.position.set(pos.x - dir.x * 0.08, pos.y - dir.y * 0.08, 0.5);
+      // 保留接触瞬间的真实位置，再沿刀锋方向陷入一点；不能用接触点反推刀中心，否则刀会浮在表面上。
+      stuck.position.set(this.pos.x + dir.x * 0.1, this.pos.y + dir.y * 0.1, 0.5);
       this.stage.removeActor(stuck);
       this.stage.addStuckKnife(stuck);
       this.wobbles.push({ obj: stuck, base: this.angle, left: 0.45 });
