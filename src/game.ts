@@ -8,6 +8,12 @@ import type { EventHandler, HudSnapshot, Vec2 } from './types';
 
 type Phase = 'idle' | 'aiming' | 'flying' | 'failing';
 
+interface Contact extends Vec2 {
+  part: 'blade' | 'handle';
+  penetration: number;
+  side?: -1 | 1;
+}
+
 interface FloatingCoin { x: number; y: number; taken: boolean; mesh: THREE.Mesh }
 
 const STEP = 1 / 120;
@@ -192,12 +198,6 @@ export class Game {
     return { x: -Math.sin(angle), y: Math.cos(angle) };
   }
 
-  private backPoint(): Vec2 {
-    return {
-      x: this.pos.x + Math.sin(this.angle) * HANDLE_LENGTH,
-      y: this.pos.y - Math.cos(this.angle) * HANDLE_LENGTH,
-    };
-  }
 
   private launchParams(flick = 0.25): { vel: Vec2; omega: number } {
     const dx = this.dragEnd.x - this.dragStart.x;
@@ -295,48 +295,83 @@ export class Game {
     this.stage.setAim(points, this.mode === 'combo' ? apex : landing);
   }
 
-  /** 整把刀（刀柄尾端 → 刀尖）与目标表面的接触点；handleFirst 表示刀柄先撞上。 */
-  private surfaceAt(at: Vec2, angle: number, falling: boolean): (Vec2 & { handleFirst?: boolean }) | null {
-    const tip = this.tip(at, angle);
-    const back = {
-      x: at.x + Math.sin(angle) * HANDLE_LENGTH,
-      y: at.y - Math.cos(angle) * HANDLE_LENGTH,
-    };
+  /** 刀的多边形轮廓（局部坐标，刀尖朝 +Y），包含刀刃、护手、刀柄。 */
+  private knifeVertices(at: Vec2, angle: number): Array<Vec2 & { part: 'blade' | 'handle' }> {
+    const L = this.bladeLength;
+    const H = HANDLE_LENGTH;
+    const W = 0.075;
+    const local: Array<[number, number]> = [
+      [0, L], [W * 0.5, L * 0.8], [W, L * 0.55], [W, L * 0.25], [W, 0],
+      [W * 1.4, -0.03], [W * 0.6, -H * 0.5], [W * 0.6, -H], [0, -H * 1.05],
+      [-W * 0.6, -H], [-W * 0.6, -H * 0.5], [-W * 1.4, -0.03],
+      [-W, 0], [-W, L * 0.25], [-W, L * 0.55], [-W * 0.5, L * 0.8],
+    ];
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return local.map(([x, y]) => ({
+      x: at.x + x * c - y * s,
+      y: at.y + x * s + y * c,
+      part: y > 0.001 ? 'blade' as const : 'handle' as const,
+    }));
+  }
+
+  /** 用刀的真实轮廓与目标求接触；返回部位、穿透深度和方向，供扎入/反弹使用。 */
+  private surfaceAt(at: Vec2, angle: number, falling: boolean, prevAt = at, prevAngle = angle): Contact | null {
+    const vertices = this.knifeVertices(at, angle);
     if (this.mode === 'combo') {
       const top = WORLD.comboStumpY;
       if (falling) {
-        const high = Math.max(back.y, tip.y);
-        const low = Math.min(back.y, tip.y);
-        if (high >= top && low <= top) {
-          const denom = tip.y - back.y;
-          const t = Math.abs(denom) < 1e-6 ? 0.5 : (top - back.y) / denom;
-          const x = back.x + (tip.x - back.x) * t;
-          if (Math.abs(x - WORLD.comboStumpX) <= 0.85) return { x, y: top, handleFirst: back.y < tip.y };
+        let best: Contact | null = null;
+        for (const v of vertices) {
+          if (v.y <= top && Math.abs(v.x - WORLD.comboStumpX) <= 0.8) {
+            const penetration = top - v.y;
+            if (!best || penetration > best.penetration) {
+              best = { x: v.x, y: top, part: v.part, penetration };
+            }
+          }
         }
+        if (best) return best;
       }
-      // 侧面碰撞：刀身或刀柄撞上桩身都弹开。
-      for (const p of [at, back]) {
-        const dx = p.x - WORLD.comboStumpX;
-        if (Math.abs(dx) <= 0.78 && p.y < top && p.y > top - 1.0) {
-          return { x: WORLD.comboStumpX + Math.sign(dx || 1) * 0.78, y: p.y, handleFirst: true };
+      // 只有「从桩外撞进桩身」才算侧面；起手已经插在桩里的状态不会触发。
+      const prevVertices = this.knifeVertices(prevAt, prevAngle);
+      for (let i = 0; i < vertices.length; i++) {
+        const v = vertices[i];
+        const prev = prevVertices[i];
+        const dx = v.x - WORLD.comboStumpX;
+        const prevDx = prev.x - WORLD.comboStumpX;
+        const entered = Math.abs(prevDx) > 0.78 && Math.abs(dx) <= 0.78;
+        if (entered && v.y < top && v.y > top - 1.0) {
+          const sign = (dx >= 0 ? 1 : -1) as -1 | 1;
+          return { x: WORLD.comboStumpX + sign * 0.78, y: v.y, part: v.part, penetration: 0.78 - Math.abs(dx), side: sign };
         }
       }
     } else if (this.mode === 'target') {
-      if (distance(tip, { x: WORLD.targetX, y: this.stage.discY }) <= 1.05) return { x: tip.x, y: tip.y };
+      const center = { x: WORLD.targetX, y: this.stage.discY };
+      for (const v of vertices) {
+        if (v.part === 'blade' && distance(v, center) <= 1.05) {
+          return { x: v.x, y: v.y, part: 'blade', penetration: 0 };
+        }
+      }
     } else if (this.mode === 'arcade') {
       if (!falling) return null;
       for (const p of this.stage.platforms) {
-        const high = Math.max(back.y, tip.y);
-        const low = Math.min(back.y, tip.y);
-        if (high < p.y || low > p.y) continue;
-        const denom = tip.y - back.y;
-        const t = Math.abs(denom) < 1e-6 ? 0.5 : (p.y - back.y) / denom;
-        const x = back.x + (tip.x - back.x) * t;
-        if (Math.abs(x - p.x) <= p.w / 2 + 0.1) return { x, y: p.y, handleFirst: back.y < tip.y };
+        let best: Contact | null = null;
+        for (const v of vertices) {
+          if (v.y <= p.y && Math.abs(v.x - p.x) <= p.w / 2 + 0.08) {
+            const penetration = p.y - v.y;
+            if (!best || penetration > best.penetration) {
+              best = { x: v.x, y: p.y, part: v.part, penetration };
+            }
+          }
+        }
+        if (best) return best;
       }
     } else {
       const other = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
-      if (Math.abs(tip.x - other) < 0.5 && tip.y > WORLD.groundY + 0.2) return { x: other, y: tip.y };
+      const tip = this.tip(at, angle);
+      if (Math.abs(tip.x - other) < 0.5 && tip.y > WORLD.groundY + 0.2) {
+        return { x: other, y: tip.y, part: 'blade', penetration: 0 };
+      }
     }
     return null;
   }
@@ -403,6 +438,8 @@ export class Game {
   }
 
   private physicsStep(h: number): void {
+    const prevPos = { ...this.pos };
+    const prevAngle = this.angle;
     // 轻微空气阻力：线速度和角速度都会缓慢衰减。
     const linear = Math.exp(-PHYSICS.linearDrag * h);
     this.vel.x *= linear;
@@ -427,7 +464,7 @@ export class Game {
 
     if (this.mode === 'arcade') this.collectCoins();
 
-    const hit = this.surfaceAt(this.pos, this.angle, this.vel.y < 0);
+    const hit = this.surfaceAt(this.pos, this.angle, this.vel.y < 0, prevPos, prevAngle);
     if (hit) {
       this.resolveImpact(hit);
       return;
@@ -457,7 +494,7 @@ export class Game {
     }
   }
 
-  private resolveImpact(hit: Vec2 & { handleFirst?: boolean }): void {
+  private resolveImpact(hit: Contact): void {
     const dir = this.bladeDir();
 
     if (this.mode === 'target') {
@@ -482,19 +519,43 @@ export class Game {
       return;
     }
 
+    if (this.mode === 'climb') {
+      const targetX = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
+      if (Math.abs(hit.x - targetX) > 0.62 || dir.x * Math.sign(targetX) < 0.05) {
+        this.fail('没扎进树干', hit);
+        return;
+      }
+      this.stick(hit, 2, '#8b6a44');
+      this.height += WORLD.climbHeightStep;
+      this.score = Math.floor(this.height * 4);
+      this.side = this.side === -1 ? 1 : -1;
+      this.stage.setScroll(0, this.height * 0.75);
+      if (this.height >= WORLD.climbTop - 1) {
+        this.coinsRun += 120;
+        this.finished = true;
+        this.audio.play('win');
+        this.onEvent({ type: 'summit' });
+      }
+      return;
+    }
+
+    // 刀刃任何部位切入都算扎中；刀柄/刀背撞上或侧面撞上则反弹。
+    const bladeIntoSurface = hit.part === 'blade' && dir.y < 0 && !hit.side;
+    if (!bladeIntoSurface) {
+      this.pos.y += hit.penetration;
+      if (hit.side) this.pos.x += hit.side * hit.penetration;
+      this.vel.y = Math.abs(this.vel.y) * 0.3 + 0.8;
+      this.vel.x *= 0.5;
+      // 接触点偏离刀中心会产生角冲量，让反弹翻滚有方向性。
+      this.omega = -this.omega * 0.35 + (hit.x - this.pos.x) * 1.2;
+      this.fail(hit.part === 'handle' ? '刀柄先着地' : hit.side ? '撞上木桩侧面' : '刀尖没朝下', hit);
+      return;
+    }
+
+    // 扎入深度固定为约 0.08，避免刀尖从木桩另一头穿出来。
+    this.pos.y += 0.08 - hit.penetration;
+
     if (this.mode === 'combo') {
-      if (Math.abs(hit.y - WORLD.comboStumpY) > 0.001) {
-        this.fail('撞上木桩侧面', hit);
-        return;
-      }
-      if (hit.handleFirst) {
-        this.fail('刀柄先着地', hit);
-        return;
-      }
-      if (dir.y >= -0.35) {
-        this.fail('刀尖没朝下', hit);
-        return;
-      }
       const points = (this.flips + 1) * (this.doubleLeft > 0 ? 2 : 1);
       this.stick(hit, points, '#c3945c');
       this.comboBlocks++;
@@ -509,44 +570,16 @@ export class Game {
       return;
     }
 
-    if (this.mode === 'arcade') {
-      if (hit.handleFirst) {
-        this.fail('刀柄先着地', hit);
-        return;
-      }
-      if (dir.y >= -0.35) {
-        this.fail('刀尖没朝下', hit);
-        return;
-      }
-      const p = this.stage.platforms.find((v) => Math.abs(v.x - hit.x) <= v.w / 2 + 0.05 && Math.abs(v.y - hit.y) < 0.4);
-      this.stick(hit, 1, '#c3945c');
-      this.platformIndex++;
-      this.prize = Math.min(10, this.prize + 1);
-      let coins = this.knife.coinValue;
-      if (p?.bag) coins += 20;
-      if (p?.red) coins += 30;
-      this.coinsRun += coins;
-      if (coins > 5) this.onEvent({ type: 'coin', amount: coins, pos: hit });
-      this.advanceArcade();
-      return;
-    }
-
-    const targetX = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
-    if (Math.abs(hit.x - targetX) > 0.62 || dir.x * Math.sign(targetX) < 0.05) {
-      this.fail('没扎进树干', hit);
-      return;
-    }
-    this.stick(hit, 2, '#8b6a44');
-    this.height += WORLD.climbHeightStep;
-    this.score = Math.floor(this.height * 4);
-    this.side = this.side === -1 ? 1 : -1;
-    this.stage.setScroll(0, this.height * 0.75);
-    if (this.height >= WORLD.climbTop - 1) {
-      this.coinsRun += 120;
-      this.finished = true;
-      this.audio.play('win');
-      this.onEvent({ type: 'summit' });
-    }
+    const p = this.stage.platforms.find((v) => Math.abs(v.x - hit.x) <= v.w / 2 + 0.05 && Math.abs(v.y - hit.y) < 0.4);
+    this.stick(hit, 1, '#c3945c');
+    this.platformIndex++;
+    this.prize = Math.min(10, this.prize + 1);
+    let coins = this.knife.coinValue;
+    if (p?.bag) coins += 20;
+    if (p?.red) coins += 30;
+    this.coinsRun += coins;
+    if (coins > 5) this.onEvent({ type: 'coin', amount: coins, pos: hit });
+    this.advanceArcade();
   }
 
   private advanceArcade(): void {
@@ -606,15 +639,6 @@ export class Game {
   }
 
   private fail(reason: string, pos: Vec2): void {
-    // 先退回到接触点：刀柄/刀身不能视觉上陷进木桩再弹开。
-    if (reason !== '刀子掉地上了') {
-      const tip = this.tip();
-      const back = this.backPoint();
-      const end = distance(tip, pos) <= distance(back, pos) ? tip : back;
-      this.pos.x += pos.x - end.x;
-      this.pos.y += pos.y - end.y;
-      if (this.object) this.object.position.set(this.pos.x, this.pos.y, 0.5);
-    }
     this.audio.play('miss');
     this.misses++;
     this.stage.burst(pos, '#9a7350', 10, 2.4);
@@ -629,12 +653,6 @@ export class Game {
       this.score = 0;
       this.chestStreak = 0;
     }
-    // 没扎中时给一次真实的反弹，而不是定格在原地。
-    this.vel = {
-      x: this.vel.x * 0.35,
-      y: Math.max(1.4, Math.abs(this.vel.y) * 0.32),
-    };
-    this.omega = -this.omega * 0.35;
     this.phase = 'failing';
     this.timer = 0.8;
     this.resetAfter = 'miss';
