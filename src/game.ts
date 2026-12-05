@@ -192,6 +192,13 @@ export class Game {
     return { x: -Math.sin(angle), y: Math.cos(angle) };
   }
 
+  private backPoint(): Vec2 {
+    return {
+      x: this.pos.x + Math.sin(this.angle) * HANDLE_LENGTH,
+      y: this.pos.y - Math.cos(this.angle) * HANDLE_LENGTH,
+    };
+  }
+
   private launchParams(flick = 0.25): { vel: Vec2; omega: number } {
     const dx = this.dragEnd.x - this.dragStart.x;
     const dy = this.dragEnd.y - this.dragStart.y;
@@ -599,6 +606,15 @@ export class Game {
   }
 
   private fail(reason: string, pos: Vec2): void {
+    // 先退回到接触点：刀柄/刀身不能视觉上陷进木桩再弹开。
+    if (reason !== '刀子掉地上了') {
+      const tip = this.tip();
+      const back = this.backPoint();
+      const end = distance(tip, pos) <= distance(back, pos) ? tip : back;
+      this.pos.x += pos.x - end.x;
+      this.pos.y += pos.y - end.y;
+      if (this.object) this.object.position.set(this.pos.x, this.pos.y, 0.5);
+    }
     this.audio.play('miss');
     this.misses++;
     this.stage.burst(pos, '#9a7350', 10, 2.4);
