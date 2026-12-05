@@ -33,6 +33,10 @@ export class Game {
   private flips = 0;
   private dragStart: Vec2 = { x: 0, y: 0 };
   private dragEnd: Vec2 = { x: 0, y: 0 };
+  private lastPointer: Vec2 = { x: 0, y: 0 };
+  private lastPointerTime = 0;
+  private flickSpeed = 0;
+  private wobbles: Array<{ obj: THREE.Object3D; base: number; left: number }> = [];
   private accumulator = 0;
   private timer = 0;
   private resetAfter: 'stick' | 'miss' | null = null;
@@ -80,6 +84,7 @@ export class Game {
     this.lands = 0;
     this.misses = 0;
     this.bestFlips = 0;
+    this.wobbles = [];
     this.discSpeed = 0;
     this.discPhase = 0;
     this.discBaseY = WORLD.targetY;
@@ -175,19 +180,21 @@ export class Game {
     return { x: -Math.sin(angle), y: Math.cos(angle) };
   }
 
-  private launchParams(): { vel: Vec2; omega: number } {
+  private launchParams(flick = 0.25): { vel: Vec2; omega: number } {
     const dx = this.dragEnd.x - this.dragStart.x;
     const dy = this.dragEnd.y - this.dragStart.y;
     const len = Math.hypot(dx, dy);
     const mag = clamp(len, 0, PHYSICS.maxDrag);
     const dir = len > 0.001 ? { x: dx / len, y: dy / len } : { x: 0.1, y: 1 };
-    const speed = Math.min(PHYSICS.maxSpeed, mag * PHYSICS.forceScale);
+    // 甩得越快，初速度和角速度越大；重刀需要更用力才能完成一圈。
+    const boost = 0.9 + flick * 0.35;
+    const speed = Math.min(PHYSICS.maxSpeed, mag * PHYSICS.forceScale * boost);
     const weight = Math.sqrt(this.knife.weight);
     const vel = {
       x: dir.x * speed / weight * (this.mode === 'combo' ? 0.2 : 1),
       y: Math.max(1.5, dir.y * speed / weight),
     };
-    const omega = -(PHYSICS.spinBase + mag * PHYSICS.spinScale) / weight;
+    const omega = -(PHYSICS.spinBase + mag * PHYSICS.spinScale) * (0.85 + flick * 0.5) / weight;
     return { vel, omega };
   }
 
@@ -196,10 +203,21 @@ export class Game {
     this.phase = 'aiming';
     this.dragStart = { ...world };
     this.dragEnd = { ...world };
+    this.lastPointer = { ...world };
+    this.lastPointerTime = performance.now();
+    this.flickSpeed = 0;
   }
 
   pointerMove(world: Vec2): void {
     if (this.phase !== 'aiming') return;
+    const now = performance.now();
+    const dt = (now - this.lastPointerTime) / 1000;
+    if (dt > 0.001) {
+      const speed = distance(world, this.lastPointer) / dt;
+      this.flickSpeed = Math.max(this.flickSpeed * 0.65, speed);
+    }
+    this.lastPointer = { ...world };
+    this.lastPointerTime = now;
     this.dragEnd = { ...world };
     this.updateAim();
   }
@@ -207,7 +225,8 @@ export class Game {
   pointerUp(world?: Vec2): void {
     if (this.phase !== 'aiming') return;
     if (world) this.dragEnd = { ...world };
-    const { vel, omega } = this.launchParams();
+    const flick = clamp(this.flickSpeed / 12, 0, 1);
+    const { vel, omega } = this.launchParams(flick);
     this.vel = vel;
     this.omega = omega;
     this.launchAngle = this.angle;
@@ -316,8 +335,20 @@ export class Game {
       }
       for (const c of this.floatCoins) if (!c.taken) c.mesh.rotation.z += dt * 3;
     }
+    // 插入后刀柄的阻尼抖动，避免「钉死」的塑料感。
+    for (let i = this.wobbles.length - 1; i >= 0; i--) {
+      const wobble = this.wobbles[i];
+      wobble.left -= dt;
+      const k = Math.max(0, wobble.left / 0.45);
+      wobble.obj.rotation.z = wobble.base + Math.sin((0.45 - wobble.left) * 38) * 0.1 * k;
+      if (wobble.left <= 0) {
+        wobble.obj.rotation.z = wobble.base;
+        this.wobbles.splice(i, 1);
+      }
+    }
     if (this.timer > 0) {
       this.timer -= dt;
+      if (this.phase === 'failing') this.failingPhysics(dt);
       if (this.timer <= 0 && this.resetAfter) {
         const kind = this.resetAfter;
         this.resetAfter = null;
@@ -341,7 +372,11 @@ export class Game {
   }
 
   private physicsStep(h: number): void {
-    this.vel.y -= PHYSICS.gravity * h;
+    // 轻微空气阻力：线速度和角速度都会缓慢衰减。
+    const linear = Math.exp(-PHYSICS.linearDrag * h);
+    this.vel.x *= linear;
+    this.vel.y = this.vel.y * linear - PHYSICS.gravity * h;
+    this.omega *= Math.exp(-PHYSICS.angularDrag * h);
     this.pos.x += this.vel.x * h;
     this.pos.y += this.vel.y * h;
     this.angle += this.omega * h;
@@ -367,6 +402,28 @@ export class Game {
       return;
     }
     if (this.pos.y < WORLD.groundY - 0.5 || Math.abs(this.pos.x) > 12) this.fail('刀子掉地上了', this.tip());
+  }
+
+  /** 失败后的自由翻滚：反弹、落地、减速，直到计时结束重新生成。 */
+  private failingPhysics(dt: number): void {
+    if (!this.object) return;
+    this.accumulator = Math.min(this.accumulator + dt, 0.1);
+    while (this.accumulator >= STEP) {
+      this.accumulator -= STEP;
+      this.vel.y -= PHYSICS.gravity * STEP;
+      this.vel.x *= Math.exp(-0.5 * STEP);
+      this.pos.x += this.vel.x * STEP;
+      this.pos.y += this.vel.y * STEP;
+      this.angle += this.omega * STEP;
+      if (this.pos.y < WORLD.groundY + 0.05) {
+        this.pos.y = WORLD.groundY + 0.05;
+        this.vel.y = Math.abs(this.vel.y) * 0.25;
+        this.vel.x *= 0.6;
+        this.omega *= 0.5;
+      }
+      this.object.position.set(this.pos.x, this.pos.y, 0.5);
+      this.object.rotation.z = this.angle;
+    }
   }
 
   private resolveImpact(hit: Vec2): void {
@@ -490,9 +547,11 @@ export class Game {
   private stick(pos: Vec2, points: number, chipColor: string): void {
     if (this.object && this.phase === 'flying') {
       const dir = this.bladeDir();
-      this.object.position.set(pos.x - dir.x * 0.08, pos.y - dir.y * 0.08, 0.5);
-      this.stage.removeActor(this.object);
-      this.stage.addStuckKnife(this.object);
+      const stuck = this.object;
+      stuck.position.set(pos.x - dir.x * 0.08, pos.y - dir.y * 0.08, 0.5);
+      this.stage.removeActor(stuck);
+      this.stage.addStuckKnife(stuck);
+      this.wobbles.push({ obj: stuck, base: this.angle, left: 0.45 });
       this.object = null;
     }
     this.score += points;
@@ -521,6 +580,12 @@ export class Game {
       this.score = 0;
       this.chestStreak = 0;
     }
+    // 没扎中时给一次真实的反弹，而不是定格在原地。
+    this.vel = {
+      x: this.vel.x * 0.35,
+      y: Math.max(1.4, Math.abs(this.vel.y) * 0.32),
+    };
+    this.omega = -this.omega * 0.35;
     this.phase = 'failing';
     this.timer = 0.8;
     this.resetAfter = 'miss';

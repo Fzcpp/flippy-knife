@@ -46,6 +46,8 @@ export const PHYSICS = {
   spinScale: 2.4,
   maxDrag: 3.8,
   maxSpeed: 13,
+  linearDrag: 0.045,
+  angularDrag: 0.035,
 };
 
 /** 世界坐标：Y 向上，刀在 XY 平面翻转，镜头看向 -Z。 */
