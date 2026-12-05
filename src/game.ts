@@ -12,6 +12,7 @@ interface FloatingCoin { x: number; y: number; taken: boolean; mesh: THREE.Mesh 
 
 const STEP = 1 / 120;
 const TAU = Math.PI * 2;
+const HANDLE_LENGTH = 0.55;
 
 export class Game {
   mode: ModeId = 'combo';
@@ -276,37 +277,44 @@ export class Game {
     this.stage.setAim(points, this.mode === 'combo' ? apex : landing);
   }
 
-  /** 计算刀身与目标表面的实际接触点，而不是只看点是否「穿越」。 */
-  private surfaceAt(at: Vec2, angle: number, falling: boolean): Vec2 | null {
+  /** 整把刀（刀柄尾端 → 刀尖）与目标表面的接触点；handleFirst 表示刀柄先撞上。 */
+  private surfaceAt(at: Vec2, angle: number, falling: boolean): (Vec2 & { handleFirst?: boolean }) | null {
     const tip = this.tip(at, angle);
+    const back = {
+      x: at.x + Math.sin(angle) * HANDLE_LENGTH,
+      y: at.y - Math.cos(angle) * HANDLE_LENGTH,
+    };
     if (this.mode === 'combo') {
-      if (!falling) return null;
       const top = WORLD.comboStumpY;
-      const high = Math.max(at.y, tip.y);
-      const low = Math.min(at.y, tip.y);
-      if (high >= top && low <= top) {
-        const denom = tip.y - at.y;
-        const t = Math.abs(denom) < 1e-6 ? 0.5 : (top - at.y) / denom;
-        const x = at.x + (tip.x - at.x) * t;
-        if (Math.abs(x - WORLD.comboStumpX) <= 0.85) return { x, y: top };
+      if (falling) {
+        const high = Math.max(back.y, tip.y);
+        const low = Math.min(back.y, tip.y);
+        if (high >= top && low <= top) {
+          const denom = tip.y - back.y;
+          const t = Math.abs(denom) < 1e-6 ? 0.5 : (top - back.y) / denom;
+          const x = back.x + (tip.x - back.x) * t;
+          if (Math.abs(x - WORLD.comboStumpX) <= 0.85) return { x, y: top, handleFirst: back.y < tip.y };
+        }
       }
-      // 侧面碰撞：撞上桩身直接弹开，不能穿模。
-      const dx = at.x - WORLD.comboStumpX;
-      if (Math.abs(dx) <= 0.78 && at.y < top && at.y > top - 1.0) {
-        return { x: WORLD.comboStumpX + Math.sign(dx || 1) * 0.78, y: at.y };
+      // 侧面碰撞：刀身或刀柄撞上桩身都弹开。
+      for (const p of [at, back]) {
+        const dx = p.x - WORLD.comboStumpX;
+        if (Math.abs(dx) <= 0.78 && p.y < top && p.y > top - 1.0) {
+          return { x: WORLD.comboStumpX + Math.sign(dx || 1) * 0.78, y: p.y, handleFirst: true };
+        }
       }
     } else if (this.mode === 'target') {
       if (distance(tip, { x: WORLD.targetX, y: this.stage.discY }) <= 1.05) return { x: tip.x, y: tip.y };
     } else if (this.mode === 'arcade') {
       if (!falling) return null;
       for (const p of this.stage.platforms) {
-        const high = Math.max(at.y, tip.y);
-        const low = Math.min(at.y, tip.y);
+        const high = Math.max(back.y, tip.y);
+        const low = Math.min(back.y, tip.y);
         if (high < p.y || low > p.y) continue;
-        const denom = tip.y - at.y;
-        const t = Math.abs(denom) < 1e-6 ? 0.5 : (p.y - at.y) / denom;
-        const x = at.x + (tip.x - at.x) * t;
-        if (Math.abs(x - p.x) <= p.w / 2 + 0.1) return { x, y: p.y };
+        const denom = tip.y - back.y;
+        const t = Math.abs(denom) < 1e-6 ? 0.5 : (p.y - back.y) / denom;
+        const x = back.x + (tip.x - back.x) * t;
+        if (Math.abs(x - p.x) <= p.w / 2 + 0.1) return { x, y: p.y, handleFirst: back.y < tip.y };
       }
     } else {
       const other = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
@@ -431,7 +439,7 @@ export class Game {
     }
   }
 
-  private resolveImpact(hit: Vec2): void {
+  private resolveImpact(hit: Vec2 & { handleFirst?: boolean }): void {
     const dir = this.bladeDir();
 
     if (this.mode === 'target') {
@@ -461,6 +469,10 @@ export class Game {
         this.fail('撞上木桩侧面', hit);
         return;
       }
+      if (hit.handleFirst) {
+        this.fail('刀柄先着地', hit);
+        return;
+      }
       if (dir.y >= -0.35) {
         this.fail('刀尖没朝下', hit);
         return;
@@ -480,6 +492,10 @@ export class Game {
     }
 
     if (this.mode === 'arcade') {
+      if (hit.handleFirst) {
+        this.fail('刀柄先着地', hit);
+        return;
+      }
       if (dir.y >= -0.35) {
         this.fail('刀尖没朝下', hit);
         return;
