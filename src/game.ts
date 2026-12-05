@@ -250,25 +250,39 @@ export class Game {
       a += omega * h;
       points.push(p);
       if (!apex || p.y > apex.y) apex = { ...p };
-      if (i % 2 === 0) {
-        const hit = this.firstSurface(this.tip(p, a), this.tip({ x: p.x - v.x * h, y: p.y - v.y * h }, a - omega * h));
-        if (hit) { landing = hit; break; }
-      }
+      const hit = this.surfaceAt(p, a, v.y < 0);
+      if (hit) { landing = hit; break; }
       if (p.y < WORLD.groundY - 0.2) break;
     }
     this.stage.setAim(points, this.mode === 'combo' ? apex : landing);
   }
 
-  private firstSurface(tip: Vec2, prevTip: Vec2): Vec2 | null {
+  /** 计算刀身与目标表面的实际接触点，而不是只看点是否「穿越」。 */
+  private surfaceAt(at: Vec2, angle: number, falling: boolean): Vec2 | null {
+    const tip = this.tip(at, angle);
     if (this.mode === 'combo') {
+      if (!falling) return null;
       const top = WORLD.comboStumpY;
-      if (prevTip.y >= top && tip.y <= top && Math.abs(tip.x - WORLD.comboStumpX) <= 0.72) return { x: tip.x, y: top };
+      const high = Math.max(at.y, tip.y);
+      const low = Math.min(at.y, tip.y);
+      if (high >= top && low <= top) {
+        const denom = tip.y - at.y;
+        const t = Math.abs(denom) < 1e-6 ? 0.5 : (top - at.y) / denom;
+        const x = at.x + (tip.x - at.x) * t;
+        if (Math.abs(x - WORLD.comboStumpX) <= 0.85) return { x, y: top };
+      }
     } else if (this.mode === 'target') {
-      const center = { x: WORLD.targetX, y: this.discBaseY + (this.discSpeed > 0 ? Math.sin(this.discPhase) * 0.7 : 0) };
-      if (distance(tip, center) <= 1.05) return { x: tip.x, y: tip.y };
+      if (distance(tip, { x: WORLD.targetX, y: this.stage.discY }) <= 1.05) return { x: tip.x, y: tip.y };
     } else if (this.mode === 'arcade') {
+      if (!falling) return null;
       for (const p of this.stage.platforms) {
-        if (prevTip.y >= p.y && tip.y <= p.y && Math.abs(tip.x - p.x) <= p.w / 2) return { x: tip.x, y: p.y };
+        const high = Math.max(at.y, tip.y);
+        const low = Math.min(at.y, tip.y);
+        if (high < p.y || low > p.y) continue;
+        const denom = tip.y - at.y;
+        const t = Math.abs(denom) < 1e-6 ? 0.5 : (p.y - at.y) / denom;
+        const x = at.x + (tip.x - at.x) * t;
+        if (Math.abs(x - p.x) <= p.w / 2 + 0.1) return { x, y: p.y };
       }
     } else {
       const other = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
@@ -327,7 +341,6 @@ export class Game {
   }
 
   private physicsStep(h: number): void {
-    const prevTip = this.tip();
     this.vel.y -= PHYSICS.gravity * h;
     this.pos.x += this.vel.x * h;
     this.pos.y += this.vel.y * h;
@@ -348,7 +361,7 @@ export class Game {
 
     if (this.mode === 'arcade') this.collectCoins();
 
-    const hit = this.firstSurface(this.tip(), prevTip);
+    const hit = this.surfaceAt(this.pos, this.angle, this.vel.y < 0);
     if (hit) {
       this.resolveImpact(hit);
       return;
