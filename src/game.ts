@@ -418,6 +418,16 @@ export class Game {
       if (this.timer <= 0 && this.resetAfter) {
         const kind = this.resetAfter;
         this.resetAfter = null;
+        if (kind === 'stick' && this.mode === 'combo') {
+          // 得分后保持扎入的位置和角度，下一刀直接从当前姿态拔起。
+          this.vel = { x: 0, y: 0 };
+          this.omega = 0;
+          this.flips = 0;
+          this.launchAngle = this.angle;
+          this.phase = 'idle';
+          this.stage.setAim([], null);
+          return;
+        }
         if (kind === 'miss' && this.mode === 'climb') {
           this.height = 0;
           this.side = -1;
