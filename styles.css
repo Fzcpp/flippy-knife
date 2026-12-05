@@ -65,11 +65,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: rgba(255, 203, 99, 0.08);
   white-space: nowrap;
 }
-.hud-score { display: flex; flex-direction: column; line-height: 1; }
-.hud-score span { font-size: 10px; color: var(--muted); letter-spacing: 0.14em; }
-.hud-score strong { font-size: 30px; font-variant-numeric: tabular-nums; color: #fff5dc; text-shadow: 0 0 24px rgba(255, 203, 99, 0.25); }
-.hud-best { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.hud-best b { color: var(--amber); }
+.hud-score {
+  display: flex; flex-direction: column; line-height: 1.05;
+  padding: 5px 12px; border-radius: 9px;
+  background: #f2eee4; border: 1px solid rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+.hud-score span { font-size: 9px; color: #6b7078; letter-spacing: 0.14em; }
+.hud-score strong { font-size: 24px; font-variant-numeric: tabular-nums; color: #151a21; }
+.hud-best { display: flex; flex-direction: column; line-height: 1.05; white-space: nowrap; }
+.hud-best span { font-size: 9px; color: var(--muted); letter-spacing: 0.14em; }
+.hud-best strong { font-size: 19px; color: #cfd6df; }
 
 .combo-meter { display: flex; gap: 4px; }
 .combo-meter i {

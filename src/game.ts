@@ -12,6 +12,7 @@ interface FloatingCoin { x: number; y: number; taken: boolean; mesh: THREE.Mesh 
 
 const STEP = 1 / 120;
 const TAU = Math.PI * 2;
+const KNIFE_SCALE = 1.25;
 
 export class Game {
   mode: ModeId = 'combo';
@@ -110,8 +111,9 @@ export class Game {
   private prepareThrow(): void {
     if (this.object) this.stage.removeActor(this.object);
     this.object = instantiate(this.templates[this.knife.id] || this.templates.kitchen);
-    this.angle = 0;
-    this.launchAngle = 0;
+    // 起手时刀尖已经扎在表面里：Combo / Target / Arcade 刀尖朝下，Climb 刀尖扎进侧面的树干。
+    this.angle = this.mode === 'climb' ? (this.side === -1 ? Math.PI / 2 : -Math.PI / 2) : Math.PI;
+    this.launchAngle = this.angle;
     this.omega = 0;
     this.vel = { x: 0, y: 0 };
     this.flips = 0;
@@ -119,25 +121,29 @@ export class Game {
     this.timer = 0;
     this.accumulator = 0;
 
-    if (this.mode === 'arcade') {
+    if (this.mode === 'combo') {
+      // 原作 Combo 只有一个树桩：原地起跳、原地落回。
+      this.launch = { x: this.stage.stump.x, y: this.stage.stump.topY - 0.12 + this.bladeLength };
+    } else if (this.mode === 'target') {
+      this.launch = { x: -2.4, y: -3.5 - 0.12 + this.bladeLength };
+    } else if (this.mode === 'arcade') {
       const platform = this.stage.platforms[this.platformIndex];
       if (platform) {
-        this.launch = { x: platform.x, y: platform.y + 0.2 };
+        this.launch = { x: platform.x, y: platform.y - 0.12 + this.bladeLength };
         this.stage.setScroll(platform.x + 2.4, 0);
       } else {
-        this.launch = { x: -2.4, y: -2.8 };
+        this.launch = { x: -2.4, y: -2.1 };
       }
-    } else if (this.mode === 'climb') {
+    } else {
       this.launch = { x: this.side * 2.05, y: -3.15 + this.height };
       this.stage.setScroll(0, this.height * 0.82);
-    } else {
-      this.launch = { x: -2.4, y: -3.3 };
     }
 
     this.pos = { ...this.launch };
     this.object.position.set(this.pos.x, this.pos.y, 0.5);
     this.object.rotation.z = this.angle;
     this.stage.addActor(this.object);
+    this.stage.setTrail(this.pos, false);
     this.applyGlow();
     this.stage.setAim([], null);
     this.phase = 'idle';
@@ -157,10 +163,14 @@ export class Game {
     });
   }
 
+  private get bladeLength(): number {
+    return this.knife.bladeLength * KNIFE_SCALE;
+  }
+
   private tip(pos = this.pos, angle = this.angle): Vec2 {
     return {
-      x: pos.x - Math.sin(angle) * this.knife.bladeLength,
-      y: pos.y + Math.cos(angle) * this.knife.bladeLength,
+      x: pos.x - Math.sin(angle) * this.bladeLength,
+      y: pos.y + Math.cos(angle) * this.bladeLength,
     };
   }
 
@@ -175,7 +185,10 @@ export class Game {
     const mag = clamp(len, 0, PHYSICS.maxDragWorld);
     const dir = len > 0.001 ? { x: dx / len, y: dy / len } : { x: 0.28, y: 0.96 };
     const speed = Math.min(15, mag * PHYSICS.forceScale);
-    const vel = { x: dir.x * speed / Math.sqrt(this.knife.weight), y: Math.max(1.4, dir.y * speed / Math.sqrt(this.knife.weight)) };
+    const vel = {
+      x: dir.x * speed / Math.sqrt(this.knife.weight) * (this.mode === 'combo' ? 0.22 : 1),
+      y: Math.max(1.4, dir.y * speed / Math.sqrt(this.knife.weight)),
+    };
     const omega = -(PHYSICS.spinBase + mag * PHYSICS.spinScale) / Math.sqrt(this.knife.weight);
     return { vel, omega };
   }
@@ -218,7 +231,10 @@ export class Game {
   quickThrow(): void {
     if (this.paused || this.finished || this.phase !== 'idle') return;
     this.dragStart = { ...this.pos };
-    this.dragEnd = { x: this.pos.x + 1.35, y: this.pos.y + 2.75 };
+    if (this.mode === 'combo') this.dragEnd = { x: this.pos.x + 0.4, y: this.pos.y + 3.0 };
+    else if (this.mode === 'target') this.dragEnd = { x: this.pos.x + 3.2, y: this.pos.y + 1.8 };
+    else if (this.mode === 'arcade') this.dragEnd = { x: this.pos.x + 2.6, y: this.pos.y + 1.3 };
+    else this.dragEnd = { x: this.pos.x + this.side * -3.0, y: this.pos.y + 1.4 };
     this.audio.unlockAudio();
     this.pointerUp();
   }
@@ -312,6 +328,7 @@ export class Game {
       this.accumulator -= STEP;
       this.physicsStep(STEP);
     }
+    this.stage.setTrail(this.pos, this.phase === 'flying');
   }
 
   private physicsStep(h: number): void {
@@ -360,6 +377,11 @@ export class Game {
           this.audio.play('chest');
           this.onEvent({ type: 'chest', pos: hit });
         }
+        // 每次命中后靶子换一个高度停住；30 分以后改为持续上下移动。
+        if (this.discSpeed === 0) {
+          this.discBaseY = -0.7 + Math.random() * 2.2;
+          this.stage.moveDisc(this.discBaseY);
+        }
         if (this.score >= 30 && this.discSpeed === 0) this.discSpeed = 1.5;
         return;
       }
@@ -375,7 +397,7 @@ export class Game {
       const points = (this.flips + 1) * (this.doubleLeft > 0 ? 2 : 1);
       this.stick(hit, points, '#c3945c');
       this.comboBlocks++;
-      if (this.comboBlocks >= 8) {
+      if (this.comboBlocks >= 10) {
         this.comboBlocks = 0;
         this.doubleLeft = 6;
         this.applyGlow();
@@ -472,6 +494,7 @@ export class Game {
     this.score += points;
     this.lands++;
     this.audio.play('stick');
+    this.stage.impactFlash(pos);
     this.stage.burst(pos, chipColor, 18, 3.6);
     this.onEvent({ type: 'stick', points, flips: this.flips, pos });
     this.phase = 'failing';

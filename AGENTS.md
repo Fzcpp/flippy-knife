@@ -32,7 +32,8 @@ python -m http.server 8765 --directory site --bind 127.0.0.1
 
 - 核心操作是按下—拖动—松开：拖动长度决定力度，方向决定抛物线，虚线预览轨迹与落点。空格是固定力度的快速甩刀。
 - 飞刀模型刀尖朝本地 +Y；`Game.tip()` / `Game.bladeDir()` 按 `rotation.z` 计算刀尖位置与朝向。只有刀尖先进入目标表面且朝向满足阈值才算扎中。
-- 四种模式：`combo`（树桩 + 八格连击条 + 6 秒双倍）、`target`（四环计分 + 八次宝箱 + 30 分后移动靶）、`arcade`（侧滚平台 + 跳过 + 金币 / 钱袋 / 红电视）、`climb`（左右树干交替上攀 + 无人机宝箱）。
+- 四种模式：`combo`（**只有一个树桩**，原地竖直翻起落回同一处，横向速度被压到 22%；十格连击条 + 6 秒双倍）、`target`（左侧发射桩 → 右侧白色方靶，四环计分，命中后换高度，八次宝箱 + 30 分后持续移动）、`arcade`（侧滚平台 + 跳过 + 金币 / 钱袋 / 红电视）、`climb`（左右树干交替上攀 + 无人机宝箱）。
+- 起手时刀尖已扎进表面：Combo / Target / Arcade 的静止角是 `Math.PI`（刀尖朝下），Climb 按所在树干取 `±Math.PI/2`（刀尖朝侧面）。刀尖位置由 `Game.tip()` 按 `bladeLength * KNIFE_SCALE` 计算，缩放必须与 `models.ts` 的 `instantiate()` 一致。
 - 失手处理：连击 / 靶心清零得分与连击，闯关保留分数，攀爬回到底部；都要经过 0.8 秒翻滚后重新生成飞刀。
 - 金币：`coinsRun` 是沿途收集，`bankCoins` 是连击得分换算；结算或返回菜单时统一入账。存档键 `flippy-knife:save:v1`。
 - 八把刀的数据在 `src/config.ts` 的 `KNIVES`；新增刀要同时加 `.forma`、导出 GLB、更新 `KNIVES` 和 `tools/build_models.mjs`。

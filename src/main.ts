@@ -79,7 +79,7 @@ function handleEvent(event: GameEvent): void {
       floatText('双倍得分！', { x: stage.camera.position.x, y: 1.2 }, 'cyan');
       break;
     case 'flip':
-      if (event.count === 1) floatText('翻了一圈', { x: stage.camera.position.x - 1.5, y: 1.6 }, 'cyan');
+      floatText(`⟳${event.count}`, { x: stage.camera.position.x - 1.5, y: 1.6 }, 'cyan');
       break;
     case 'summit':
       window.setTimeout(() => finish('登顶成功，宝箱到手！'), 700);
@@ -263,9 +263,9 @@ function updateHud(): void {
   $('hud-coins').textContent = String(save.coins + hud.coins);
   const meter = $('combo-meter');
   if (!meter.children.length) {
-    for (let i = 0; i < 8; i++) meter.appendChild(document.createElement('i'));
+    for (let i = 0; i < 10; i++) meter.appendChild(document.createElement('i'));
   }
-  for (let i = 0; i < 8; i++) meter.children[i].classList.toggle('on', i < hud.combo);
+  for (let i = 0; i < 10; i++) meter.children[i].classList.toggle('on', i < hud.combo);
   const badges: string[] = [];
   if (hud.doubled) badges.push(`<span class="badge">双倍 ${hud.doubleLeft.toFixed(1)}s</span>`);
   if (hud.mode === 'target') badges.push(`<span class="badge">宝箱 ${hud.chest}/8</span>`);

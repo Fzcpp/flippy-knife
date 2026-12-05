@@ -58,6 +58,7 @@ export async function loadKnifeModels(
 
 export function instantiate(template: THREE.Object3D): THREE.Group {
   const group = new THREE.Group();
+  group.scale.setScalar(1.25);
   const clone = template.clone(true);
   clone.traverse((object) => {
     const mesh = object as THREE.Mesh;

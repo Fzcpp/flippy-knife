@@ -7,7 +7,7 @@
 <title>飞刀翻转 · FLIPPY KNIFE LOWPOLY</title>
 <meta name="description" content="飞刀翻转复刻：拖动瞄准，松手甩刀，让刀尖稳稳扎进树桩、靶心与书架。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230d1520'/%3E%3Cpath d='M32 6 38 34 32 52 26 34Z' fill='%23dbe7ef'/%3E%3Crect x='28' y='42' width='8' height='16' rx='2' fill='%23865c3c'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
 <div id="app">
@@ -19,8 +19,7 @@
   <header class="hud" id="hud" hidden>
     <div class="hud-block hud-left">
       <span class="hud-mode" id="hud-mode">连击</span>
-      <div class="hud-score"><span>得分</span><strong id="score">0</strong></div>
-      <span class="hud-best">最高 <b id="hud-best">0</b></span>
+      <div class="hud-best"><span>最高分</span><strong id="hud-best">0</strong></div>
     </div>
     <div class="hud-block hud-mid">
       <div class="combo-meter" id="combo-meter" aria-label="连击进度"></div>
@@ -28,6 +27,7 @@
       <div class="hud-hint" id="hud-hint">拖出弧线，松手甩刀</div>
     </div>
     <div class="hud-block hud-right">
+      <div class="hud-score"><span>得分</span><strong id="score">0</strong></div>
       <div class="coin-chip"><span class="coin-dot" aria-hidden="true"></span><b id="hud-coins">0</b><small>金币</small></div>
       <button class="hud-icon" id="sound-btn" type="button" title="音效开关" aria-label="音效开关" aria-pressed="true">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12.8 19V5L7.6 9.2H4Z" fill="currentColor"/><path class="sound-wave" d="M16 8.4a5.1 5.1 0 0 1 0 7.2M18.7 5.7a8.9 8.9 0 0 1 0 12.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path class="sound-off" d="m5.2 4.8 13.6 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -142,6 +142,6 @@
     </div>
   </section>
 </div>
-<script type="module" src="game.js?v=1"></script>
+<script type="module" src="game.js?v=2"></script>
 </body>
 </html>
