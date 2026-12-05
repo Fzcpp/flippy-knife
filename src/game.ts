@@ -68,8 +68,13 @@ export class Game {
   }
 
   start(mode: ModeId, knifeId: string): void {
+    const nextKnife = KNIVES.find((k) => k.id === knifeId) || KNIVES[0];
+    if (this.object && this.knife.id !== nextKnife.id) {
+      this.stage.removeActor(this.object);
+      this.object = null;
+    }
     this.mode = mode;
-    this.knife = KNIVES.find((k) => k.id === knifeId) || KNIVES[0];
+    this.knife = nextKnife;
     this.paused = false;
     this.finished = false;
     this.score = 0;
@@ -117,8 +122,14 @@ export class Game {
   }
 
   private prepareThrow(): void {
-    if (this.object) this.stage.removeActor(this.object);
-    this.object = instantiate(this.templates[this.knife.id] || this.templates.kitchen);
+    // 全程只有一把刀：扎中后停在目标里，随后拔回起手位置，不生成新刀。
+    if (!this.object) {
+      this.object = instantiate(this.templates[this.knife.id] || this.templates.kitchen);
+    } else {
+      this.stage.removeActor(this.object);
+      this.stage.stuck.remove(this.object);
+      this.wobbles = this.wobbles.filter((w) => w.obj !== this.object);
+    }
     this.angle = this.mode === 'climb' ? (this.side === -1 ? Math.PI / 2 : -Math.PI / 2) : Math.PI;
     this.launchAngle = this.angle;
     this.omega = 0;
@@ -361,7 +372,7 @@ export class Game {
     }
     if (this.timer > 0) {
       this.timer -= dt;
-      if (this.phase === 'failing') this.failingPhysics(dt);
+      if (this.resetAfter === 'miss') this.failingPhysics(dt);
       if (this.timer <= 0 && this.resetAfter) {
         const kind = this.resetAfter;
         this.resetAfter = null;
@@ -572,13 +583,9 @@ export class Game {
   private stick(pos: Vec2, points: number, chipColor: string): void {
     if (this.object && this.phase === 'flying') {
       const dir = this.bladeDir();
-      const stuck = this.object;
-      // 保留接触瞬间的真实位置，再沿刀锋方向陷入一点；不能用接触点反推刀中心，否则刀会浮在表面上。
-      stuck.position.set(this.pos.x + dir.x * 0.1, this.pos.y + dir.y * 0.1, 0.5);
-      this.stage.removeActor(stuck);
-      this.stage.addStuckKnife(stuck);
-      this.wobbles.push({ obj: stuck, base: this.angle, left: 0.45 });
-      this.object = null;
+      // 同一把刀留在目标里短暂停留，prepareThrow 时会拔回起手位置。
+      this.object.position.set(this.pos.x + dir.x * 0.1, this.pos.y + dir.y * 0.1, 0.5);
+      this.wobbles.push({ obj: this.object, base: this.angle, left: 0.45 });
     }
     this.score += points;
     this.lands++;
