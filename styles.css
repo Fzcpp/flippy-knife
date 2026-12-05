@@ -281,6 +281,24 @@ kbd {
 .loading-bar { width: 200px; height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; margin: 14px auto 0; overflow: hidden; }
 .loading-bar i { display: block; height: 100%; width: 10%; background: var(--amber); transition: width 0.2s; }
 
+.mode-bar {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  z-index: 6; display: flex; gap: 5px; padding: 5px;
+  border-radius: 999px; background: rgba(8, 14, 22, 0.78);
+  border: 1px solid var(--panel-line); box-shadow: var(--shadow);
+}
+.mode-bar button {
+  min-width: 52px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid transparent; background: transparent;
+  font-size: 11px; color: var(--muted);
+}
+.mode-bar button:hover { color: var(--ink); }
+.mode-bar button.on { background: var(--amber); border-color: var(--amber); color: #241704; font-weight: 700; }
+@media (max-width: 760px) {
+  .mode-bar { bottom: 8px; }
+  .mode-bar button { min-width: 44px; padding: 6px 8px; font-size: 10px; }
+}
+
 .toast {
   position: absolute; left: 50%; top: 96px; transform: translateX(-50%);
   z-index: 20; padding: 9px 18px; border-radius: 999px;

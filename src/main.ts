@@ -33,6 +33,7 @@ function showScreen(name: ScreenName): void {
   screen = name;
   for (const [key, element] of Object.entries(screens)) element.hidden = key !== name;
   $('hud').hidden = !(name === null || name === 'pause');
+  $('mode-bar').hidden = name !== null;
   playing = name === null && game !== null && !game.finished;
 }
 
@@ -108,6 +109,38 @@ function renderModes(): void {
     });
     grid.appendChild(button);
   }
+}
+
+function renderModeBar(): void {
+  const bar = $('mode-bar');
+  bar.textContent = '';
+  for (const mode of MODES) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.mode = mode.id;
+    button.className = mode.id === game?.mode ? 'on' : '';
+    button.textContent = mode.name;
+    button.addEventListener('click', () => switchMode(mode.id));
+    bar.appendChild(button);
+  }
+}
+
+function switchMode(id: ModeId): void {
+  if (!game) return;
+  if (playing) {
+    const gained = game.bank();
+    if (gained > 0) {
+      save.coins += gained;
+      storeSave(save);
+    }
+  }
+  selectedMode = id;
+  game.start(id, save.selected);
+  showScreen(null);
+  renderModeBar();
+  updateMenu();
+  updateHud();
+  toast(MODES.find((m) => m.id === id)!.hint, 2000);
 }
 
 function renderShop(): void {
@@ -319,10 +352,13 @@ function bindInput(): void {
       if (screen === 'over' || playing) restart();
       return;
     }
-    if (key >= '1' && key <= '4' && screen === 'start') {
+    if (key >= '1' && key <= '4' && (screen === 'start' || playing)) {
       selectedMode = MODES[Number(key) - 1].id;
-      renderModes();
-      audio.play('click');
+      if (playing) switchMode(selectedMode);
+      else {
+        renderModes();
+        audio.play('click');
+      }
       return;
     }
     if (key === ' ' && playing) {
@@ -404,6 +440,7 @@ async function boot(): Promise<void> {
       state: () => (game ? { phase: game.phase, ...game.getHud(), stats: game.getStats() } : null),
     };
     renderModes();
+    renderModeBar();
     updateMenu();
     showScreen('start');
     if (window.parent !== window) window.parent.postMessage({ type: 'lowpoly:ready' }, '*');

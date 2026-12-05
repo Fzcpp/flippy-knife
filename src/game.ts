@@ -246,12 +246,14 @@ export class Game {
     let v = { ...vel };
     const points: Vec2[] = [];
     let landing: Vec2 | null = null;
+    let apex: Vec2 | null = null;
     const h = 0.045;
     for (let i = 0; i < 58; i++) {
       v.y -= PHYSICS.gravity * h;
       p = { x: p.x + v.x * h, y: p.y + v.y * h };
       a += omega * h;
       points.push(p);
+      if (!apex || p.y > apex.y) apex = { ...p };
       if (i % 2 === 0) {
         const hit = this.firstSurface(this.tip(p, a), this.tip(
           { x: p.x - v.x * h, y: p.y - v.y * h }, a - omega * h,
@@ -260,7 +262,8 @@ export class Game {
       }
       if (p.y < PHYSICS.groundY) break;
     }
-    this.stage.setAim(points, landing);
+    // 原作 Combo 的准星停在抛物线最高点；其它模式标出落点。
+    this.stage.setAim(points, this.mode === 'combo' ? apex : landing);
   }
 
   private firstSurface(tip: Vec2, prevTip: Vec2): Vec2 | null {

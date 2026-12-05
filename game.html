@@ -7,7 +7,7 @@
 <title>飞刀翻转 · FLIPPY KNIFE LOWPOLY</title>
 <meta name="description" content="飞刀翻转复刻：拖动瞄准，松手甩刀，让刀尖稳稳扎进树桩、靶心与书架。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230d1520'/%3E%3Cpath d='M32 6 38 34 32 52 26 34Z' fill='%23dbe7ef'/%3E%3Crect x='28' y='42' width='8' height='16' rx='2' fill='%23865c3c'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <div id="app">
@@ -40,6 +40,8 @@
       </button>
     </div>
   </header>
+
+  <nav class="mode-bar" id="mode-bar" aria-label="快速切换模式" hidden></nav>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -142,6 +144,6 @@
     </div>
   </section>
 </div>
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>
