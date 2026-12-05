@@ -12,9 +12,8 @@ export interface KnifeDef {
   desc: string;
 }
 
-/** 八把飞刀：重量影响投掷力度与旋转速度，币值影响金币收益。 */
 export const KNIVES: KnifeDef[] = [
-  { id: 'kitchen', model: 'classic', name: '厨刀', cost: 0, weight: 1.0, coinValue: 1, bladeLength: 0.80, accent: '#dbe7ef', desc: '轻巧均衡，从树桩开始的第一把刀' },
+  { id: 'kitchen', model: 'classic', name: '厨刀', cost: 0, weight: 1.0, coinValue: 1, bladeLength: 0.76, accent: '#dbe7ef', desc: '轻巧均衡，从树桩开始的第一把刀' },
   { id: 'kukri', model: 'kukri', name: '库克里', cost: 200, weight: 1.4, coinValue: 1, bladeLength: 0.66, accent: '#e8e2c8', desc: '短而厚实，落点稳定' },
   { id: 'ninja', model: 'ninja', name: '忍者刀', cost: 550, weight: 0.8, coinValue: 1, bladeLength: 0.90, accent: '#93a6c4', desc: '极轻，一甩就是两圈' },
   { id: 'machete', model: 'machete', name: '砍蔗刀', cost: 1100, weight: 2.2, coinValue: 2, bladeLength: 0.88, accent: '#c8d8c0', desc: '刀身宽大，更容易扎进目标' },
@@ -34,18 +33,32 @@ export interface ModeDef {
 }
 
 export const MODES: ModeDef[] = [
-  { id: 'combo', name: '连击', en: 'COMBO', glyph: '↻', desc: '树桩翻刀，攒满连击条，得分翻倍', hint: '拖出弧线，让刀尖朝下扎进树桩' },
-  { id: 'target', name: '靶心', en: 'TARGET', glyph: '◎', desc: '命中彩环，越靠近靶心分越高', hint: '瞄准右侧靶子，注意靶子会移动' },
+  { id: 'combo', name: '连击', en: 'COMBO', glyph: '↻', desc: '原地翻刀，攒满连击条得分翻倍', hint: '向上拖动，刀尖朝下时落回树桩' },
+  { id: 'target', name: '靶心', en: 'TARGET', glyph: '◎', desc: '命中右侧彩环，越靠近靶心分越高', hint: '从左桩甩向右靶，注意靶子换高度' },
   { id: 'arcade', name: '闯关', en: 'ARCADE', glyph: '▤', desc: '一路向右，落在书架上继续前进', hint: '可以跳过平台，落空也不会清空分数' },
-  { id: 'climb', name: '攀爬', en: 'CLIMB', glyph: '⇅', desc: '左右树干交替上攀，直达宝箱', hint: '贴着树干由下往上甩，落空要从头再来' },
+  { id: 'climb', name: '攀爬', en: 'CLIMB', glyph: '⇅', desc: '左右树干交替上攀，直达宝箱', hint: '贴着树干横向甩，落空要从头再来' },
 ];
 
 export const PHYSICS = {
-  gravity: 11.5,
-  forceScale: 3.5,
-  spinBase: 8.5,
-  spinScale: 1.9,
-  groundY: -4.05,
-  maxDragWorld: 4.2,
-  viewHeight: 9,
+  gravity: 12,
+  forceScale: 3.4,
+  spinBase: 8,
+  spinScale: 2.4,
+  maxDrag: 3.8,
+  maxSpeed: 13,
+};
+
+/** 世界坐标：Y 向上，刀在 XY 平面翻转，镜头看向 -Z。 */
+export const WORLD = {
+  groundY: -3.2,
+  comboStumpX: 0.4,
+  comboStumpY: -2.3,
+  targetX: 2.6,
+  targetY: 0.2,
+  launchStumpX: -2.2,
+  launchStumpY: -2.9,
+  climbLeft: -2.1,
+  climbRight: 2.1,
+  climbHeightStep: 1.0,
+  climbTop: 8.2,
 };

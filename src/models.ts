@@ -5,6 +5,7 @@ import { KNIVES } from './config';
 export type KnifeTemplates = Record<string, THREE.Object3D>;
 
 const MODEL_ROOT = 'assets/models/generated/';
+export const KNIFE_SCALE = 1.3;
 let manifestCache: Record<string, string> | null = null;
 
 async function loadManifest(): Promise<Record<string, string>> {
@@ -24,33 +25,23 @@ async function loadManifest(): Promise<Record<string, string>> {
   }
 }
 
-function assetUrl(file: string, manifest: Record<string, string>): string {
-  const hash = manifest[file];
-  return `${MODEL_ROOT}${file}${hash ? `?v=${encodeURIComponent(hash)}` : ''}`;
-}
-
 function prepare(root: THREE.Object3D): THREE.Object3D {
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
-    if (mesh.isMesh) {
-      mesh.castShadow = true;
-      mesh.receiveShadow = false;
-      const material = mesh.material as THREE.MeshStandardMaterial;
-      if (material && 'emissive' in material) material.emissiveIntensity = 1;
-    }
+    if (mesh.isMesh) mesh.castShadow = true;
   });
   return root;
 }
 
-export async function loadKnifeModels(
-  onProgress?: (loaded: number, total: number) => void,
-): Promise<KnifeTemplates> {
+export async function loadKnifeModels(onProgress?: (loaded: number, total: number) => void): Promise<KnifeTemplates> {
   const manifest = await loadManifest();
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_url, loaded, total) => onProgress?.(loaded, total);
   const loader = new GLTFLoader(manager);
   const entries = await Promise.all(KNIVES.map(async (knife) => {
-    const gltf = await loader.loadAsync(assetUrl(`knife_${knife.model}.glb`, manifest));
+    const hash = manifest[`knife_${knife.model}.glb`];
+    const url = `${MODEL_ROOT}knife_${knife.model}.glb${hash ? `?v=${hash}` : ''}`;
+    const gltf = await loader.loadAsync(url);
     return [knife.id, prepare(gltf.scene)] as const;
   }));
   return Object.fromEntries(entries);
@@ -58,13 +49,12 @@ export async function loadKnifeModels(
 
 export function instantiate(template: THREE.Object3D): THREE.Group {
   const group = new THREE.Group();
-  group.scale.setScalar(1.25);
+  group.scale.setScalar(KNIFE_SCALE);
   const clone = template.clone(true);
   clone.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (mesh.isMesh) {
       mesh.castShadow = true;
-      mesh.receiveShadow = false;
       mesh.material = (mesh.material as THREE.Material).clone();
     }
   });

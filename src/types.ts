@@ -13,9 +13,7 @@ export interface SaveData {
 export interface HudSnapshot {
   mode: ModeId;
   score: number;
-  best: number;
   coins: number;
-  bankCoins: number;
   flips: number;
   combo: number;
   doubled: boolean;
@@ -33,7 +31,6 @@ export type GameEvent =
   | { type: 'coin'; amount: number; pos: Vec2 }
   | { type: 'chest'; pos: Vec2 }
   | { type: 'combo-full' }
-  | { type: 'land'; index: number }
   | { type: 'summit' }
   | { type: 'flip'; count: number };
 

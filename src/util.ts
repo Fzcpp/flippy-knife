@@ -1,10 +1,9 @@
-import type { ModeId } from './config';
+import { KNIVES, type ModeId } from './config';
 import type { SaveData, Vec2 } from './types';
 
 const SAVE_KEY = 'flippy-knife:save:v1';
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function defaultSave(): SaveData {
@@ -23,7 +22,7 @@ export function loadSave(): SaveData {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return fallback;
     const data = JSON.parse(raw) as Partial<SaveData>;
-    const valid = ['kitchen', 'kukri', 'ninja', 'machete', 'butcher', 'survival', 'dagger', 'gold'];
+    const valid = KNIVES.map((k) => k.id);
     const unlocked = Array.isArray(data.unlocked)
       ? [...new Set(data.unlocked.filter((id): id is string => typeof id === 'string' && valid.includes(id)))]
       : fallback.unlocked;
@@ -51,11 +50,10 @@ export function storeSave(save: SaveData): void {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
   } catch {
-    /* 隐私模式下 localStorage 可能不可用；游戏本身仍然可玩。 */
+    /* 隐私模式下 localStorage 不可用也能正常玩。 */
   }
 }
 
-/** 把 Canvas 像素坐标映射到世界坐标（Y 向上）。 */
 export function screenToWorld(
   px: number, py: number, width: number, height: number,
   centerX: number, centerY: number, viewHeight: number,

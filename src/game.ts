@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { AudioKit } from './audio';
-import { KNIVES, PHYSICS, type KnifeDef, type ModeId } from './config';
-import { instantiate, type KnifeTemplates } from './models';
+import { KNIVES, PHYSICS, WORLD, type KnifeDef, type ModeId } from './config';
+import { instantiate, KNIFE_SCALE, type KnifeTemplates } from './models';
 import { Stage } from './scene';
 import { clamp, distance } from './util';
-import type { EventHandler, GameEvent, HudSnapshot, Vec2 } from './types';
+import type { EventHandler, HudSnapshot, Vec2 } from './types';
 
 type Phase = 'idle' | 'aiming' | 'flying' | 'failing';
 
@@ -12,7 +12,6 @@ interface FloatingCoin { x: number; y: number; taken: boolean; mesh: THREE.Mesh 
 
 const STEP = 1 / 120;
 const TAU = Math.PI * 2;
-const KNIFE_SCALE = 1.25;
 
 export class Game {
   mode: ModeId = 'combo';
@@ -28,8 +27,8 @@ export class Game {
   private object: THREE.Group | null = null;
   private vel: Vec2 = { x: 0, y: 0 };
   private pos: Vec2 = { x: 0, y: 0 };
-  private angle = 0;
-  private launchAngle = 0;
+  private angle = Math.PI;
+  private launchAngle = Math.PI;
   private omega = 0;
   private flips = 0;
   private dragStart: Vec2 = { x: 0, y: 0 };
@@ -37,7 +36,7 @@ export class Game {
   private accumulator = 0;
   private timer = 0;
   private resetAfter: 'stick' | 'miss' | null = null;
-  private launch = { x: -2.4, y: -3.3 };
+  private launch: Vec2 = { x: 0, y: 0 };
   private score = 0;
   private coinsRun = 0;
   private bankCoins = 0;
@@ -48,14 +47,13 @@ export class Game {
   private platformIndex = 0;
   private height = 0;
   private side = -1;
-  private discBaseY = 0.3;
+  private discBaseY = WORLD.targetY;
   private discSpeed = 0;
   private discPhase = 0;
   private floatCoins: FloatingCoin[] = [];
   private lands = 0;
   private misses = 0;
   private bestFlips = 0;
-  private lastFlipNotice = 0;
 
   constructor(stage: Stage, audio: AudioKit, templates: KnifeTemplates, onEvent: EventHandler) {
     this.stage = stage;
@@ -84,25 +82,29 @@ export class Game {
     this.bestFlips = 0;
     this.discSpeed = 0;
     this.discPhase = 0;
-    this.discBaseY = 0.3;
+    this.discBaseY = WORLD.targetY;
     this.stage.setMode(mode);
     this.stage.moveDisc(this.discBaseY);
     this.setupFloatCoins();
     this.prepareThrow();
   }
 
+  private get bladeLength(): number {
+    return this.knife.bladeLength * KNIFE_SCALE;
+  }
+
   private setupFloatCoins(): void {
     for (const coin of this.floatCoins) this.stage.removeActor(coin.mesh);
     this.floatCoins = [];
     if (this.mode !== 'arcade') return;
-    const geometry = new THREE.CylinderGeometry(0.13, 0.13, 0.035, 8);
+    const geometry = new THREE.CylinderGeometry(0.12, 0.12, 0.035, 8);
     const material = new THREE.MeshStandardMaterial({ color: 0xf7c64d, metalness: 0.65, roughness: 0.25, flatShading: true });
     for (let i = 0; i < 7; i++) {
       const platform = this.stage.platforms[i];
       if (!platform) break;
       const mesh = new THREE.Mesh(geometry, material);
       mesh.rotation.x = Math.PI / 2;
-      mesh.position.set(platform.x + 1.1, platform.y + 1.35, 0.6);
+      mesh.position.set(platform.x + 0.95, platform.y + 1.15, 0.6);
       this.stage.addActor(mesh);
       this.floatCoins.push({ x: mesh.position.x, y: mesh.position.y, taken: false, mesh });
     }
@@ -111,7 +113,6 @@ export class Game {
   private prepareThrow(): void {
     if (this.object) this.stage.removeActor(this.object);
     this.object = instantiate(this.templates[this.knife.id] || this.templates.kitchen);
-    // 起手时刀尖已经扎在表面里：Combo / Target / Arcade 刀尖朝下，Climb 刀尖扎进侧面的树干。
     this.angle = this.mode === 'climb' ? (this.side === -1 ? Math.PI / 2 : -Math.PI / 2) : Math.PI;
     this.launchAngle = this.angle;
     this.omega = 0;
@@ -122,21 +123,21 @@ export class Game {
     this.accumulator = 0;
 
     if (this.mode === 'combo') {
-      // 原作 Combo 只有一个树桩：原地起跳、原地落回。
-      this.launch = { x: this.stage.stump.x, y: this.stage.stump.topY - 0.12 + this.bladeLength };
+      this.launch = { x: WORLD.comboStumpX, y: WORLD.comboStumpY - 0.1 + this.bladeLength };
     } else if (this.mode === 'target') {
-      this.launch = { x: -2.4, y: -3.5 - 0.12 + this.bladeLength };
+      this.launch = { x: WORLD.launchStumpX, y: WORLD.launchStumpY - 0.1 + this.bladeLength };
     } else if (this.mode === 'arcade') {
       const platform = this.stage.platforms[this.platformIndex];
-      if (platform) {
-        this.launch = { x: platform.x, y: platform.y - 0.12 + this.bladeLength };
-        this.stage.setScroll(platform.x + 2.4, 0);
-      } else {
-        this.launch = { x: -2.4, y: -2.1 };
-      }
+      this.launch = platform
+        ? { x: platform.x, y: platform.y - 0.1 + this.bladeLength }
+        : { x: -2.2, y: -1.5 };
+      if (platform) this.stage.setScroll(platform.x + 2.2, 0);
     } else {
-      this.launch = { x: this.side * 2.05, y: -3.15 + this.height };
-      this.stage.setScroll(0, this.height * 0.82);
+      this.launch = {
+        x: (this.side === -1 ? WORLD.climbLeft : WORLD.climbRight) + (this.side === -1 ? 0.3 : -0.3),
+        y: WORLD.groundY + 0.6 + this.height,
+      };
+      this.stage.setScroll(0, this.height * 0.75);
     }
 
     this.pos = { ...this.launch };
@@ -163,10 +164,6 @@ export class Game {
     });
   }
 
-  private get bladeLength(): number {
-    return this.knife.bladeLength * KNIFE_SCALE;
-  }
-
   private tip(pos = this.pos, angle = this.angle): Vec2 {
     return {
       x: pos.x - Math.sin(angle) * this.bladeLength,
@@ -182,14 +179,15 @@ export class Game {
     const dx = this.dragEnd.x - this.dragStart.x;
     const dy = this.dragEnd.y - this.dragStart.y;
     const len = Math.hypot(dx, dy);
-    const mag = clamp(len, 0, PHYSICS.maxDragWorld);
-    const dir = len > 0.001 ? { x: dx / len, y: dy / len } : { x: 0.28, y: 0.96 };
-    const speed = Math.min(15, mag * PHYSICS.forceScale);
+    const mag = clamp(len, 0, PHYSICS.maxDrag);
+    const dir = len > 0.001 ? { x: dx / len, y: dy / len } : { x: 0.1, y: 1 };
+    const speed = Math.min(PHYSICS.maxSpeed, mag * PHYSICS.forceScale);
+    const weight = Math.sqrt(this.knife.weight);
     const vel = {
-      x: dir.x * speed / Math.sqrt(this.knife.weight) * (this.mode === 'combo' ? 0.22 : 1),
-      y: Math.max(1.4, dir.y * speed / Math.sqrt(this.knife.weight)),
+      x: dir.x * speed / weight * (this.mode === 'combo' ? 0.2 : 1),
+      y: Math.max(1.5, dir.y * speed / weight),
     };
-    const omega = -(PHYSICS.spinBase + mag * PHYSICS.spinScale) / Math.sqrt(this.knife.weight);
+    const omega = -(PHYSICS.spinBase + mag * PHYSICS.spinScale) / weight;
     return { vel, omega };
   }
 
@@ -214,7 +212,6 @@ export class Game {
     this.omega = omega;
     this.launchAngle = this.angle;
     this.flips = 0;
-    this.lastFlipNotice = 0;
     this.phase = 'flying';
     this.stage.setAim([], null);
     this.audio.play('throw');
@@ -227,14 +224,13 @@ export class Game {
     }
   }
 
-  /** 空格键的快速甩刀：中等力度、接近竖直的抛物线。 */
   quickThrow(): void {
     if (this.paused || this.finished || this.phase !== 'idle') return;
     this.dragStart = { ...this.pos };
-    if (this.mode === 'combo') this.dragEnd = { x: this.pos.x + 0.4, y: this.pos.y + 3.0 };
-    else if (this.mode === 'target') this.dragEnd = { x: this.pos.x + 3.2, y: this.pos.y + 1.8 };
-    else if (this.mode === 'arcade') this.dragEnd = { x: this.pos.x + 2.6, y: this.pos.y + 1.3 };
-    else this.dragEnd = { x: this.pos.x + this.side * -3.0, y: this.pos.y + 1.4 };
+    if (this.mode === 'combo') this.dragEnd = { x: this.pos.x + 0.2, y: this.pos.y + 1.7 };
+    else if (this.mode === 'target') this.dragEnd = { x: this.pos.x + 3.0, y: this.pos.y + 1.5 };
+    else if (this.mode === 'arcade') this.dragEnd = { x: this.pos.x + 2.4, y: this.pos.y + 1.2 };
+    else this.dragEnd = { x: this.pos.x - this.side * 3.4, y: this.pos.y + 1.3 };
     this.audio.unlockAudio();
     this.pointerUp();
   }
@@ -243,43 +239,40 @@ export class Game {
     const { vel, omega } = this.launchParams();
     let p = { ...this.pos };
     let a = this.angle;
-    let v = { ...vel };
+    const v = { ...vel };
     const points: Vec2[] = [];
     let landing: Vec2 | null = null;
     let apex: Vec2 | null = null;
-    const h = 0.045;
-    for (let i = 0; i < 58; i++) {
+    const h = 0.04;
+    for (let i = 0; i < 60; i++) {
       v.y -= PHYSICS.gravity * h;
       p = { x: p.x + v.x * h, y: p.y + v.y * h };
       a += omega * h;
       points.push(p);
       if (!apex || p.y > apex.y) apex = { ...p };
       if (i % 2 === 0) {
-        const hit = this.firstSurface(this.tip(p, a), this.tip(
-          { x: p.x - v.x * h, y: p.y - v.y * h }, a - omega * h,
-        ));
+        const hit = this.firstSurface(this.tip(p, a), this.tip({ x: p.x - v.x * h, y: p.y - v.y * h }, a - omega * h));
         if (hit) { landing = hit; break; }
       }
-      if (p.y < PHYSICS.groundY) break;
+      if (p.y < WORLD.groundY - 0.2) break;
     }
-    // 原作 Combo 的准星停在抛物线最高点；其它模式标出落点。
     this.stage.setAim(points, this.mode === 'combo' ? apex : landing);
   }
 
   private firstSurface(tip: Vec2, prevTip: Vec2): Vec2 | null {
     if (this.mode === 'combo') {
-      const top = this.stage.stump.topY;
-      if (prevTip.y >= top && tip.y <= top && Math.abs(tip.x - this.stage.stump.x) <= this.stage.stump.halfW) return { x: tip.x, y: top };
+      const top = WORLD.comboStumpY;
+      if (prevTip.y >= top && tip.y <= top && Math.abs(tip.x - WORLD.comboStumpX) <= 0.72) return { x: tip.x, y: top };
     } else if (this.mode === 'target') {
-      const center = { x: this.stage.disc.x, y: this.stage.disc.y };
-      if (distance(tip, center) <= this.stage.disc.r) return { x: tip.x, y: tip.y };
+      const center = { x: WORLD.targetX, y: this.discBaseY + (this.discSpeed > 0 ? Math.sin(this.discPhase) * 0.7 : 0) };
+      if (distance(tip, center) <= 1.05) return { x: tip.x, y: tip.y };
     } else if (this.mode === 'arcade') {
       for (const p of this.stage.platforms) {
         if (prevTip.y >= p.y && tip.y <= p.y && Math.abs(tip.x - p.x) <= p.w / 2) return { x: tip.x, y: p.y };
       }
     } else {
-      const other = this.side === -1 ? this.stage.trunks.right : this.stage.trunks.left;
-      if (Math.abs(tip.x - other) < 0.45 && tip.y > -3.8) return { x: other, y: tip.y };
+      const other = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
+      if (Math.abs(tip.x - other) < 0.5 && tip.y > WORLD.groundY + 0.2) return { x: other, y: tip.y };
     }
     return null;
   }
@@ -293,22 +286,21 @@ export class Game {
     this.stage.update(dt);
     if (this.paused || this.finished) return;
     if (this.doubleLeft > 0) {
-      const before = this.doubleLeft;
       this.doubleLeft = Math.max(0, this.doubleLeft - dt);
-      if (before > 0 && this.doubleLeft === 0) this.applyGlow();
+      if (this.doubleLeft === 0) this.applyGlow();
     }
-    if (this.mode === 'target' && this.discSpeed > 0) {
-      this.discPhase += dt * this.discSpeed;
-      this.stage.moveDisc(this.discBaseY + Math.sin(this.discPhase) * 0.85);
+    if (this.mode === 'target') {
+      if (this.discSpeed > 0) {
+        this.discPhase += dt * this.discSpeed;
+        this.stage.moveDisc(this.discBaseY + Math.sin(this.discPhase) * 0.7);
+      }
     }
     if (this.mode === 'arcade') {
-      for (const p of this.stage.platforms) {
-        if (p.kind === 'moving') p.mesh.position.y = p.y + Math.sin(this.discPhase + p.x * 0.7) * 0.22;
-      }
       this.discPhase += dt * 1.4;
-      for (const c of this.floatCoins) {
-        if (!c.taken) c.mesh.rotation.z += dt * 3;
+      for (const p of this.stage.platforms) {
+        if (p.kind === 'moving') p.mesh.position.y = p.y + Math.sin(this.discPhase + p.x * 0.7) * 0.18;
       }
+      for (const c of this.floatCoins) if (!c.taken) c.mesh.rotation.z += dt * 3;
     }
     if (this.timer > 0) {
       this.timer -= dt;
@@ -345,11 +337,8 @@ export class Game {
     if (done > this.flips) {
       this.flips = done;
       this.bestFlips = Math.max(this.bestFlips, done);
-      if (done > this.lastFlipNotice) {
-        this.lastFlipNotice = done;
-        this.audio.play('flip');
-        this.onEvent({ type: 'flip', count: done });
-      }
+      this.audio.play('flip');
+      this.onEvent({ type: 'flip', count: done });
     }
 
     if (this.object) {
@@ -364,25 +353,25 @@ export class Game {
       this.resolveImpact(hit);
       return;
     }
-    if (this.pos.y < PHYSICS.groundY - 0.25 || Math.abs(this.pos.x) > 13) this.fail('刀子掉地上了', this.tip());
+    if (this.pos.y < WORLD.groundY - 0.5 || Math.abs(this.pos.x) > 12) this.fail('刀子掉地上了', this.tip());
   }
 
   private resolveImpact(hit: Vec2): void {
     const dir = this.bladeDir();
+
     if (this.mode === 'target') {
-      const d = distance(hit, { x: this.stage.disc.x, y: this.stage.disc.y });
-      if (d <= this.stage.disc.r + 0.02 && (dir.x > -0.12 || dir.y < -0.3)) {
-        const ring = d < 0.27 ? 4 : d < 0.57 ? 3 : d < 0.87 ? 2 : 1;
-        this.stick(hit, ring * this.knife.coinValue, ring === 4 ? '#ffd15c' : '#d8504c');
+      const d = distance(hit, { x: WORLD.targetX, y: this.stage.discY });
+      if (d <= 1.07 && (dir.x > -0.15 || dir.y < -0.3)) {
+        const ring = d < 0.22 ? 4 : d < 0.45 ? 3 : d < 0.75 ? 2 : 1;
+        this.stick(hit, ring * this.knife.coinValue, '#ffd15c');
         this.chestStreak++;
-        if (this.chestStreak % 8 === 0 && this.chestStreak > 0) {
+        if (this.chestStreak % 8 === 0) {
           this.coinsRun += 45;
           this.audio.play('chest');
           this.onEvent({ type: 'chest', pos: hit });
         }
-        // 每次命中后靶子换一个高度停住；30 分以后改为持续上下移动。
         if (this.discSpeed === 0) {
-          this.discBaseY = -0.7 + Math.random() * 2.2;
+          this.discBaseY = WORLD.targetY - 0.5 + Math.random() * 1.8;
           this.stage.moveDisc(this.discBaseY);
         }
         if (this.score >= 30 && this.discSpeed === 0) this.discSpeed = 1.5;
@@ -393,7 +382,7 @@ export class Game {
     }
 
     if (this.mode === 'combo') {
-      if (dir.y >= -0.42) {
+      if (dir.y >= -0.35) {
         this.fail('刀尖没朝下', hit);
         return;
       }
@@ -412,7 +401,7 @@ export class Game {
     }
 
     if (this.mode === 'arcade') {
-      if (dir.y >= -0.42) {
+      if (dir.y >= -0.35) {
         this.fail('刀尖没朝下', hit);
         return;
       }
@@ -429,18 +418,17 @@ export class Game {
       return;
     }
 
-    // climb：交替扎进左右树干
-    const targetX = this.side === -1 ? this.stage.trunks.right : this.stage.trunks.left;
-    if (Math.abs(hit.x - targetX) > 0.62 || dir.x * Math.sign(targetX) < 0.08) {
+    const targetX = this.side === -1 ? WORLD.climbRight : WORLD.climbLeft;
+    if (Math.abs(hit.x - targetX) > 0.62 || dir.x * Math.sign(targetX) < 0.05) {
       this.fail('没扎进树干', hit);
       return;
     }
     this.stick(hit, 2, '#8b6a44');
-    this.height += 1.05;
+    this.height += WORLD.climbHeightStep;
     this.score = Math.floor(this.height * 4);
     this.side = this.side === -1 ? 1 : -1;
-    this.stage.setScroll(0, this.height * 0.82);
-    if (this.height >= 7.6) {
+    this.stage.setScroll(0, this.height * 0.75);
+    if (this.height >= WORLD.climbTop - 1) {
       this.coinsRun += 120;
       this.finished = true;
       this.audio.play('win');
@@ -451,7 +439,7 @@ export class Game {
   private advanceArcade(): void {
     const current = this.stage.platforms[this.platformIndex];
     if (!current) return;
-    const shift = current.x + 2.4;
+    const shift = current.x + 2.2;
     for (const p of this.stage.platforms) {
       p.x -= shift;
       p.mesh.position.x = p.x;
@@ -462,8 +450,8 @@ export class Game {
     }
     this.stage.setScroll(this.stage.scrollX + shift, 0);
     const last = this.stage.platforms[this.stage.platforms.length - 1];
-    if (last && last.x < 11) {
-      this.stage.createPlatform(last.x + 3.15, -3.0 + Math.sin((this.platformIndex + 8) * 1.3) * 0.55, this.platformIndex + 8);
+    if (last && last.x < 10) {
+      this.stage.createPlatform(last.x + 2.9, -2.6 + Math.sin((this.platformIndex + 8) * 1.3) * 0.45, this.platformIndex + 8);
     }
     while (this.stage.platforms.length > 12) {
       const old = this.stage.platforms.shift();
@@ -475,13 +463,13 @@ export class Game {
     const tip = this.tip();
     for (const coin of this.floatCoins) {
       if (coin.taken) continue;
-      if (distance(this.pos, { x: coin.x, y: coin.y }) < 0.38 || distance(tip, { x: coin.x, y: coin.y }) < 0.3) {
+      if (distance(this.pos, coin) < 0.32 || distance(tip, coin) < 0.26) {
         coin.taken = true;
         coin.mesh.visible = false;
         this.coinsRun += 5;
         this.audio.play('coin');
-        this.stage.burst({ x: coin.x, y: coin.y }, '#ffd15c', 10, 2.4);
-        this.onEvent({ type: 'coin', amount: 5, pos: { x: coin.x, y: coin.y } });
+        this.stage.burst(coin, '#ffd15c', 10, 2.4);
+        this.onEvent({ type: 'coin', amount: 5, pos: coin });
       }
     }
   }
@@ -498,7 +486,7 @@ export class Game {
     this.lands++;
     this.audio.play('stick');
     this.stage.impactFlash(pos);
-    this.stage.burst(pos, chipColor, 18, 3.6);
+    this.stage.burst(pos, chipColor, 18, 3.2);
     this.onEvent({ type: 'stick', points, flips: this.flips, pos });
     this.phase = 'failing';
     this.timer = 0.32;
@@ -506,12 +494,9 @@ export class Game {
   }
 
   private fail(reason: string, pos: Vec2): void {
-    if (this.object) {
-      this.object.rotation.z += 0.4;
-      this.stage.burst(pos, '#9a7350', 10, 2.6);
-    }
     this.audio.play('miss');
     this.misses++;
+    this.stage.burst(pos, '#9a7350', 10, 2.4);
     this.onEvent({ type: 'miss', reason, pos });
     if (this.mode === 'combo') {
       this.score = 0;
@@ -540,9 +525,7 @@ export class Game {
     return {
       mode: this.mode,
       score: this.score,
-      best: 0,
       coins: this.coinsRun + this.bankCoins,
-      bankCoins: this.bankCoins,
       flips: this.flips,
       combo: this.comboBlocks,
       doubled: this.doubleLeft > 0,

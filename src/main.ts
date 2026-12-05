@@ -38,9 +38,8 @@ function showScreen(name: ScreenName): void {
 }
 
 function toast(text: string, duration = 1900): void {
-  const el = $('toast');
-  el.textContent = text;
-  el.hidden = false;
+  $('toast').textContent = text;
+  $('toast').hidden = false;
   toastTimer = duration / 1000;
 }
 
@@ -63,7 +62,6 @@ function handleEvent(event: GameEvent): void {
   switch (event.type) {
     case 'stick':
       floatText(`+${event.points}`, event.pos);
-      if (event.flips >= 2) floatText(`${event.flips} 圈`, { x: event.pos.x - 0.45, y: event.pos.y + 0.5 }, 'cyan');
       break;
     case 'miss':
       floatText(event.reason, event.pos, 'red');
@@ -80,7 +78,7 @@ function handleEvent(event: GameEvent): void {
       floatText('双倍得分！', { x: stage.camera.position.x, y: 1.2 }, 'cyan');
       break;
     case 'flip':
-      floatText(`⟳${event.count}`, { x: stage.camera.position.x - 1.5, y: 1.6 }, 'cyan');
+      floatText(`⟳${event.count}`, { x: stage.camera.position.x - 1.4, y: 1.4 }, 'cyan');
       break;
     case 'summit':
       window.setTimeout(() => finish('登顶成功，宝箱到手！'), 700);
@@ -160,26 +158,26 @@ function renderShop(): void {
       <button type="button" ${chosen ? 'disabled' : ''}>${chosen ? '使用中' : owned ? '选用' : `${knife.cost} 金币`}</button>`;
     const button = card.querySelector('button')!;
     if (chosen) button.disabled = true;
-    else button.addEventListener('click', () => {
-      audio.unlockAudio();
-      if (!owned) {
-        if (save.coins < knife.cost) {
-          toast(`还差 ${knife.cost - save.coins} 金币`);
-          return;
-        }
-        save.coins -= knife.cost;
-        save.unlocked.push(knife.id);
-        audio.play('unlock');
-        toast(`解锁了「${knife.name}」！`);
-      } else {
-        audio.play('click');
-      }
-      save.selected = knife.id;
-      storeSave(save);
-      renderShop();
-      updateMenu();
-    });
-    if (!owned && save.coins < knife.cost) button.disabled = true;
+    else {
+      button.addEventListener('click', () => {
+        audio.unlockAudio();
+        if (!owned) {
+          if (save.coins < knife.cost) {
+            toast(`还差 ${knife.cost - save.coins} 金币`);
+            return;
+          }
+          save.coins -= knife.cost;
+          save.unlocked.push(knife.id);
+          audio.play('unlock');
+          toast(`解锁了「${knife.name}」！`);
+        } else audio.play('click');
+        save.selected = knife.id;
+        storeSave(save);
+        renderShop();
+        updateMenu();
+      });
+      if (!owned && save.coins < knife.cost) button.disabled = true;
+    }
     grid.appendChild(card);
   }
 }
@@ -218,8 +216,8 @@ function startGame(): void {
   audio.play('click');
   game.start(selectedMode, save.selected);
   showScreen(null);
-  const mode = MODES.find((m) => m.id === selectedMode)!;
-  toast(mode.hint, 2600);
+  renderModeBar();
+  toast(MODES.find((m) => m.id === selectedMode)!.hint, 2600);
   updateHud();
 }
 
@@ -262,6 +260,7 @@ function restart(): void {
   if (!game) return;
   game.start(selectedMode, save.selected);
   showScreen(null);
+  renderModeBar();
   updateHud();
 }
 
@@ -279,11 +278,8 @@ function resumeGame(): void {
 
 function exitGame(): void {
   audio.play('click');
-  if (window.parent !== window) {
-    window.parent.postMessage({ type: 'lowpoly:exit', game: 'flippy-knife' }, '*');
-  } else {
-    toast('可以直接关闭这个标签页');
-  }
+  if (window.parent !== window) window.parent.postMessage({ type: 'lowpoly:exit', game: 'flippy-knife' }, '*');
+  else toast('可以直接关闭这个标签页');
 }
 
 function updateHud(): void {
@@ -295,9 +291,7 @@ function updateHud(): void {
   $('hud-best').textContent = String(save.best[hud.mode]);
   $('hud-coins').textContent = String(save.coins + hud.coins);
   const meter = $('combo-meter');
-  if (!meter.children.length) {
-    for (let i = 0; i < 10; i++) meter.appendChild(document.createElement('i'));
-  }
+  if (!meter.children.length) for (let i = 0; i < 10; i++) meter.appendChild(document.createElement('i'));
   for (let i = 0; i < 10; i++) meter.children[i].classList.toggle('on', i < hud.combo);
   const badges: string[] = [];
   if (hud.doubled) badges.push(`<span class="badge">双倍 ${hud.doubleLeft.toFixed(1)}s</span>`);
@@ -321,7 +315,7 @@ function bindInput(): void {
   canvas.addEventListener('pointerdown', (event) => {
     if (!playing || !game) return;
     audio.unlockAudio();
-    try { canvas.setPointerCapture(event.pointerId); } catch { /* 合成事件没有活动指针时忽略 */ }
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* 合成事件没有活动指针 */ }
     game.pointerDown(pointerWorld(event.clientX, event.clientY));
   });
   canvas.addEventListener('pointermove', (event) => {
@@ -389,8 +383,7 @@ function bindButtons(): void {
     playing = true;
     finish('收刀结算');
   });
-  const exitIds = ['menu-exit', 'pause-exit', 'over-exit'];
-  for (const id of exitIds) $(id).addEventListener('click', exitGame);
+  for (const id of ['menu-exit', 'pause-exit', 'over-exit']) $(id).addEventListener('click', exitGame);
   for (const id of ['sound-btn', 'menu-sound', 'pause-sound']) $(id).addEventListener('click', toggleMute);
 }
 
@@ -425,8 +418,7 @@ async function boot(): Promise<void> {
   updateSoundButtons();
   try {
     const templates = await loadKnifeModels((loaded, total) => {
-      const ratio = total > 0 ? loaded / total : 0;
-      $('loading-fill').style.width = `${Math.round(10 + ratio * 90)}%`;
+      $('loading-fill').style.width = `${Math.round(10 + (total ? loaded / total : 0) * 90)}%`;
     });
     game = new Game(stage, audio, templates, handleEvent);
     (window as unknown as { __flippy: unknown }).__flippy = {
