@@ -44,6 +44,7 @@ export class Game {
   private lastPointerTime = 0;
   private flickSpeed = 0;
   private wobbles: Array<{ obj: THREE.Object3D; base: number; left: number }> = [];
+  private leftSurface = false;
   private accumulator = 0;
   private timer = 0;
   private resetAfter: 'stick' | 'miss' | null = null;
@@ -97,6 +98,7 @@ export class Game {
     this.misses = 0;
     this.bestFlips = 0;
     this.wobbles = [];
+    this.leftSurface = false;
     this.discSpeed = 0;
     this.discPhase = 0;
     this.discBaseY = WORLD.targetY;
@@ -144,6 +146,7 @@ export class Game {
     this.resetAfter = null;
     this.timer = 0;
     this.accumulator = 0;
+    this.leftSurface = false;
 
     if (this.mode === 'combo') {
       this.launch = { x: WORLD.comboStumpX, y: WORLD.comboStumpY - 0.1 + this.bladeLength };
@@ -288,7 +291,7 @@ export class Game {
       a += omega * h;
       points.push(p);
       if (!apex || p.y > apex.y) apex = { ...p };
-      const hit = this.surfaceAt(p, a, v.y < 0);
+      const hit = this.surfaceAt(p, a, v, omega);
       if (hit) { landing = hit; break; }
       if (p.y < WORLD.groundY - 0.2) break;
     }
@@ -315,23 +318,23 @@ export class Game {
     }));
   }
 
-  /** 用刀的真实轮廓与目标求接触；返回部位、穿透深度和方向，供扎入/反弹使用。 */
-  private surfaceAt(at: Vec2, angle: number, falling: boolean, prevAt = at, prevAngle = angle): Contact | null {
+  /** 用刀的真实轮廓与目标求接触；只有接触点正在向目标内部运动才算碰撞。 */
+  private surfaceAt(at: Vec2, angle: number, vel: Vec2, omega: number, prevAt = at, prevAngle = angle): Contact | null {
     const vertices = this.knifeVertices(at, angle);
     if (this.mode === 'combo') {
       const top = WORLD.comboStumpY;
-      if (falling) {
-        let best: Contact | null = null;
-        for (const v of vertices) {
-          if (v.y <= top && Math.abs(v.x - WORLD.comboStumpX) <= 0.8) {
-            const penetration = top - v.y;
-            if (!best || penetration > best.penetration) {
-              best = { x: v.x, y: top, part: v.part, penetration };
-            }
-          }
+      let best: Contact | null = null;
+      for (const v of vertices) {
+        if (v.y > top || Math.abs(v.x - WORLD.comboStumpX) > 0.8) continue;
+        // 接触点速度 = 线速度 + 角速度×杠杆；正在离开木桩的方向不算碰撞。
+        const vy = vel.y + omega * (v.x - at.x);
+        if (vy >= 0) continue;
+        const penetration = top - v.y;
+        if (!best || penetration > best.penetration) {
+          best = { x: v.x, y: top, part: v.part, penetration };
         }
-        if (best) return best;
       }
+      if (best) return best;
       // 只有「从桩外撞进桩身」才算侧面；起手已经插在桩里的状态不会触发。
       const prevVertices = this.knifeVertices(prevAt, prevAngle);
       for (let i = 0; i < vertices.length; i++) {
@@ -353,15 +356,15 @@ export class Game {
         }
       }
     } else if (this.mode === 'arcade') {
-      if (!falling) return null;
       for (const p of this.stage.platforms) {
         let best: Contact | null = null;
         for (const v of vertices) {
-          if (v.y <= p.y && Math.abs(v.x - p.x) <= p.w / 2 + 0.08) {
-            const penetration = p.y - v.y;
-            if (!best || penetration > best.penetration) {
-              best = { x: v.x, y: p.y, part: v.part, penetration };
-            }
+          if (v.y > p.y || Math.abs(v.x - p.x) > p.w / 2 + 0.08) continue;
+          const vy = vel.y + omega * (v.x - at.x);
+          if (vy >= 0) continue;
+          const penetration = p.y - v.y;
+          if (!best || penetration > best.penetration) {
+            best = { x: v.x, y: p.y, part: v.part, penetration };
           }
         }
         if (best) return best;
@@ -474,7 +477,14 @@ export class Game {
 
     if (this.mode === 'arcade') this.collectCoins();
 
-    const hit = this.surfaceAt(this.pos, this.angle, this.vel.y < 0, prevPos, prevAngle);
+    if (this.mode === 'combo' && !this.leftSurface) {
+      const clear = this.knifeVertices(this.pos, this.angle)
+        .filter((v) => v.part === 'blade')
+        .every((v) => v.y > WORLD.comboStumpY + 0.03);
+      if (clear) this.leftSurface = true;
+    }
+
+    const hit = this.surfaceAt(this.pos, this.angle, this.vel, this.omega, prevPos, prevAngle);
     if (hit) {
       this.resolveImpact(hit);
       return;
@@ -504,7 +514,7 @@ export class Game {
       this.pos.x += this.vel.x * STEP;
       this.pos.y += this.vel.y * STEP;
       this.angle += this.omega * STEP;
-      const contact = this.surfaceAt(this.pos, this.angle, this.vel.y < 0, prevPos, prevAngle);
+      const contact = this.surfaceAt(this.pos, this.angle, this.vel, this.omega, prevPos, prevAngle);
       if (contact) this.bounceOff(contact);
       if (this.pos.y < WORLD.groundY + 0.05) {
         this.pos.y = WORLD.groundY + 0.05;
@@ -563,15 +573,15 @@ export class Game {
     }
 
     // 刀刃任何部位切入都算扎中；刀柄/刀背撞上或侧面撞上则反弹。
-    const bladeIntoSurface = hit.part === 'blade' && dir.y < 0 && !hit.side;
+    const bladeIntoSurface = hit.part === 'blade' && dir.y < 0 && !hit.side && (this.mode !== 'combo' || this.leftSurface);
     if (!bladeIntoSurface) {
       this.bounceOff(hit);
       this.fail(hit.part === 'handle' ? '刀柄先着地' : hit.side ? '撞上木桩侧面' : '刀尖没朝下', hit);
       return;
     }
 
-    // 扎入深度固定为约 0.08，避免刀尖从木桩另一头穿出来。
-    this.pos.y += 0.08 - hit.penetration;
+    // 扎入深度固定为约 0.08：穿透过深就把刀往上抬，不够才轻微下压。
+    this.pos.y += hit.penetration - 0.08;
 
     if (this.mode === 'combo') {
       const points = (this.flips + 1) * (this.doubleLeft > 0 ? 2 : 1);
@@ -647,6 +657,7 @@ export class Game {
     }
     this.score += points;
     this.lands++;
+    this.leftSurface = false;
     this.audio.play('stick');
     this.stage.impactFlash(pos);
     this.stage.burst(pos, chipColor, 18, 3.2);
@@ -734,7 +745,7 @@ export class Game {
           outcome = this.getStats().lands > 0 ? 'stick' : 'bounce';
           break;
         }
-        const contact = this.surfaceAt(this.pos, this.angle, this.vel.y < 0);
+        const contact = this.surfaceAt(this.pos, this.angle, this.vel, this.omega);
         if (contact) firstContact = true;
         if (firstContact) {
           for (const v of this.knifeVertices(this.pos, this.angle)) {
