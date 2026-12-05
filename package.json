@@ -1,0 +1,19 @@
+{
+  "name": "flippy-knife-lowpoly",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "飞刀翻转 · 低多边形 3D 飞刀复刻",
+  "scripts": {
+    "models": "node tools/build_models.mjs",
+    "build": "esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/game.js",
+    "stage": "node tools/stage-site.mjs",
+    "check": "npm run build && npm run stage"
+  },
+  "devDependencies": {
+    "@types/three": "0.160.0",
+    "esbuild": "0.28.2",
+    "three": "0.160.0",
+    "typescript": "^5.6.0"
+  }
+}

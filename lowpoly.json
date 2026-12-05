@@ -1,0 +1,17 @@
+{
+  "$schema": "https://fzcpp.github.io/lowpoly-game/lowpoly.schema.json",
+  "id": "flippy-knife",
+  "title": "飞刀翻转",
+  "subtitle": "FLIPPY KNIFE · 一刀入木",
+  "description": "看准刀尖方向，在刀锋朝下的一刻松手，让飞刀稳稳扎进木靶。翻转、插刀、金币三种玩法，收集金币解锁八把低多边形飞刀。",
+  "tags": ["飞刀", "时机", "休闲", "3D"],
+  "status": "playable",
+  "entry": "game.html",
+  "cover": "cover.svg",
+  "accent": "#ffcb63",
+  "featured": false,
+  "order": 35,
+  "players": "1 人",
+  "genre": "时机挑战",
+  "repo": "https://github.com/Fzcpp/flippy-knife"
+}
