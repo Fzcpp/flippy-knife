@@ -472,17 +472,30 @@ export class Game {
     if (this.pos.y < WORLD.groundY - 0.5 || Math.abs(this.pos.x) > 12) this.fail('刀子掉地上了', this.tip());
   }
 
-  /** 失败后的自由翻滚：反弹、落地、减速，直到计时结束重新生成。 */
+  /** 接触反弹：先退出穿透，再按接触点位置给一个角冲量。 */
+  private bounceOff(contact: Contact): void {
+    this.pos.y += contact.penetration;
+    if (contact.side) this.pos.x += contact.side * contact.penetration;
+    this.vel.y = Math.abs(this.vel.y) * 0.28 + 0.5;
+    this.vel.x *= 0.5;
+    this.omega = -this.omega * 0.35 + (contact.x - this.pos.x) * 1.0;
+  }
+
+  /** 失败后的翻滚：仍然与木桩碰撞，直到计时结束重新生成。 */
   private failingPhysics(dt: number): void {
     if (!this.object) return;
     this.accumulator = Math.min(this.accumulator + dt, 0.1);
     while (this.accumulator >= STEP) {
       this.accumulator -= STEP;
+      const prevPos = { ...this.pos };
+      const prevAngle = this.angle;
       this.vel.y -= PHYSICS.gravity * STEP;
       this.vel.x *= Math.exp(-0.5 * STEP);
       this.pos.x += this.vel.x * STEP;
       this.pos.y += this.vel.y * STEP;
       this.angle += this.omega * STEP;
+      const contact = this.surfaceAt(this.pos, this.angle, this.vel.y < 0, prevPos, prevAngle);
+      if (contact) this.bounceOff(contact);
       if (this.pos.y < WORLD.groundY + 0.05) {
         this.pos.y = WORLD.groundY + 0.05;
         this.vel.y = Math.abs(this.vel.y) * 0.25;
@@ -542,12 +555,7 @@ export class Game {
     // 刀刃任何部位切入都算扎中；刀柄/刀背撞上或侧面撞上则反弹。
     const bladeIntoSurface = hit.part === 'blade' && dir.y < 0 && !hit.side;
     if (!bladeIntoSurface) {
-      this.pos.y += hit.penetration;
-      if (hit.side) this.pos.x += hit.side * hit.penetration;
-      this.vel.y = Math.abs(this.vel.y) * 0.3 + 0.8;
-      this.vel.x *= 0.5;
-      // 接触点偏离刀中心会产生角冲量，让反弹翻滚有方向性。
-      this.omega = -this.omega * 0.35 + (hit.x - this.pos.x) * 1.2;
+      this.bounceOff(hit);
       this.fail(hit.part === 'handle' ? '刀柄先着地' : hit.side ? '撞上木桩侧面' : '刀尖没朝下', hit);
       return;
     }
@@ -691,5 +699,50 @@ export class Game {
     if (this.object) this.stage.removeActor(this.object);
     this.object = null;
     this.stage.setAim([], null);
+  }
+
+  /**
+   * 开发自检：用真实物理跑一组投掷，检查第一次接触后是否仍会穿到木桩下面。
+   * 浏览器控制台调用：__flippy.game.selfTest()
+   */
+  selfTest(): Array<{ dy: number; outcome: string; ok: boolean; detail: string }> {
+    const results: Array<{ dy: number; outcome: string; ok: boolean; detail: string }> = [];
+    const top = WORLD.comboStumpY;
+    this.start('combo', 'kitchen');
+    for (const dy of [0.5, 0.8, 1.0, 1.4, 1.7, 2.0, 2.5, 3.0]) {
+      this.start('combo', 'kitchen');
+      this.pointerDown({ x: 0, y: 0 });
+      this.pointerMove({ x: 0, y: dy });
+      this.pointerUp({ x: 0, y: dy });
+      let firstContact = false;
+      let worst = 0;
+      let frames = 0;
+      let outcome = 'timeout';
+      while (frames++ < 240) {
+        this.update(1 / 60);
+        if (this.phase === 'idle') {
+          outcome = this.getStats().lands > 0 ? 'stick' : 'bounce';
+          break;
+        }
+        const contact = this.surfaceAt(this.pos, this.angle, this.vel.y < 0);
+        if (contact) firstContact = true;
+        if (firstContact) {
+          for (const v of this.knifeVertices(this.pos, this.angle)) {
+            if (Math.abs(v.x - WORLD.comboStumpX) <= 0.85) {
+              worst = Math.max(worst, top - v.y);
+            }
+          }
+        }
+      }
+      const ok = outcome !== 'timeout' && worst < 0.45;
+      results.push({
+        dy,
+        outcome,
+        ok,
+        detail: `首次接触后木桩上方最低穿透 ${worst.toFixed(3)}（阈值 0.45）`,
+      });
+    }
+    this.start('combo', 'kitchen');
+    return results;
   }
 }

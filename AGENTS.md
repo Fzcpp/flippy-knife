@@ -41,7 +41,7 @@ python -m http.server 8765 --directory site --bind 127.0.0.1
 
 ## 验证
 
-没有自动化测试，使用浏览器 smoke test：
+没有自动化测试，使用浏览器 smoke test；另有内置自检 `__flippy.game.selfTest()`，会用真实物理跑 8 组投掷并断言「第一次接触后不穿到木桩下面」。改碰撞/物理后必须先跑它：
 
 1. `npm run build && npm run stage` 成功，`site/game.html`、8 个 GLB 与 `manifest.json` 存在，控制台无报错。
 2. 标题页 → 四种模式 → 开始 → 拖动瞄准 → 松手投掷 → 暂停 → 继续 → 结算 → 再开一局 → 返回菜单。
