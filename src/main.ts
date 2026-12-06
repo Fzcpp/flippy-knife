@@ -1,5 +1,5 @@
 import { AudioKit } from './audio';
-import { KNIVES, MODES, type ModeId } from './config';
+import { KNIVES, MODES, PHYSICS, type ModeId } from './config';
 import { Game } from './game';
 import { loadKnifeModels } from './models';
 import { Stage } from './scene';
@@ -425,6 +425,7 @@ async function boot(): Promise<void> {
       get game() { return game; },
       get stage() { return stage; },
       get save() { return save; },
+      get physics() { return PHYSICS; },
       get screen() { return screen; },
       start: (mode: ModeId) => { selectedMode = mode; startGame(); },
       finish,

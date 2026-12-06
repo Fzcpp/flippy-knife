@@ -42,8 +42,8 @@ export const MODES: ModeDef[] = [
 export const PHYSICS = {
   gravity: 12,
   forceScale: 3.4,
-  spinBase: 8,
-  spinScale: 2.4,
+  spinBase: 9,
+  spinScale: 2.2,
   maxDrag: 3.8,
   maxSpeed: 13,
   linearDrag: 0.045,
