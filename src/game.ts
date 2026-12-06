@@ -285,20 +285,16 @@ export class Game {
     let a = this.angle;
     const v = { ...vel };
     const points: Vec2[] = [];
-    let landing: Vec2 | null = null;
-    let apex: Vec2 | null = null;
     const h = 0.04;
+    // 只画上升段：到抛物线顶点为止；准星跟随当前手指/鼠标位置。
     for (let i = 0; i < 60; i++) {
       v.y -= PHYSICS.gravity * h;
+      if (v.y < 0) break;
       p = { x: p.x + v.x * h, y: p.y + v.y * h };
       a += omega * h;
       points.push(p);
-      if (!apex || p.y > apex.y) apex = { ...p };
-      const hit = this.surfaceAt(p, a, v, omega);
-      if (hit) { landing = hit; break; }
-      if (p.y < WORLD.groundY - 0.2) break;
     }
-    this.stage.setAim(points, this.mode === 'combo' ? apex : landing);
+    this.stage.setAim(points, { ...this.dragEnd });
   }
 
   /** 刀的多边形轮廓（局部坐标，刀尖朝 +Y），包含刀刃、护手、刀柄。 */
