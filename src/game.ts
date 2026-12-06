@@ -323,6 +323,8 @@ export class Game {
     const vertices = this.knifeVertices(at, angle);
     if (this.mode === 'combo') {
       const top = WORLD.comboStumpY;
+      // 正在向上拔出木桩时允许脱桩，不把旋转带出的刀尖误判成一次新撞击。
+      if (vel.y > 0 && !this.leftSurface) return null;
       let best: Contact | null = null;
       for (const v of vertices) {
         if (v.y > top || Math.abs(v.x - WORLD.comboStumpX) > 0.8) continue;
