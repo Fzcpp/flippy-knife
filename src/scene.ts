@@ -75,6 +75,10 @@ export class Stage {
   private trailPositions = new Float32Array(TRAIL_MAX * 3);
   private trailCount = 0;
   private flashes: Array<{ mesh: THREE.Mesh; life: number }> = [];
+  private shards: Array<{ mesh: THREE.Mesh; life: number; angle: number; origin: Vec2 }> = [];
+  private core!: THREE.Mesh;
+  private coreLife = 0;
+  private shake = 0;
   private elapsed = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -167,6 +171,26 @@ export class Stage {
       this.flashes.push({ mesh: ring, life: 0 });
       this.scene.add(ring);
     }
+
+    // 放射状冲击线：尖锐的黄色光条从接触点炸开。
+    for (let i = 0; i < 14; i++) {
+      const shard = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.06, 0.85),
+        new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthTest: false }),
+      );
+      shard.visible = false;
+      shard.renderOrder = 13;
+      this.shards.push({ mesh: shard, life: 0, angle: 0, origin: { x: 0, y: 0 } });
+      this.scene.add(shard);
+    }
+
+    this.core = new THREE.Mesh(
+      new THREE.CircleGeometry(0.32, 18),
+      new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0, depthTest: false }),
+    );
+    this.core.visible = false;
+    this.core.renderOrder = 14;
+    this.scene.add(this.core);
   }
 
   resize(width: number, height: number): void {
@@ -516,6 +540,27 @@ export class Stage {
     (slot.mesh.material as THREE.MeshBasicMaterial).opacity = 0.95;
   }
 
+  /** 扎中特效：放射冲击线 + 冲击环 + 木屑 + 震屏。 */
+  impact(pos: Vec2): void {
+    this.impactFlash(pos);
+    this.shake = 0.22;
+    this.coreLife = 0.22;
+    this.core.position.set(pos.x, pos.y, 1.25);
+    this.core.scale.setScalar(0.5);
+    this.core.visible = true;
+    (this.core.material as THREE.MeshBasicMaterial).opacity = 0.95;
+    for (const shard of this.shards) {
+      shard.life = 0.28;
+      shard.angle = Math.random() * Math.PI * 2;
+      shard.origin = { ...pos };
+      shard.mesh.visible = true;
+      shard.mesh.position.set(pos.x, pos.y, 1.2);
+      shard.mesh.rotation.z = shard.angle - Math.PI / 2;
+      shard.mesh.scale.setScalar(0.6);
+      (shard.mesh.material as THREE.MeshBasicMaterial).opacity = 0.95;
+    }
+  }
+
   burst(pos: Vec2, hexColor: string, count = 16, spread = 3.2): void {
     const color = new THREE.Color(hexColor);
     const colors = (this.particles.geometry.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
@@ -563,6 +608,34 @@ export class Stage {
       flash.mesh.scale.setScalar(0.4 + (1 - t) * 2);
       (flash.mesh.material as THREE.MeshBasicMaterial).opacity = t * 0.95;
       if (flash.life <= 0) flash.mesh.visible = false;
+    }
+    for (const shard of this.shards) {
+      if (shard.life <= 0) continue;
+      shard.life -= dt;
+      const t = Math.max(0, shard.life / 0.28);
+      const radius = (1 - t) * 0.75;
+      shard.mesh.position.set(
+        shard.origin.x + Math.cos(shard.angle) * radius,
+        shard.origin.y + Math.sin(shard.angle) * radius,
+        1.2,
+      );
+      shard.mesh.scale.set(0.6 + (1 - t) * 0.6, 0.4 + t * 0.8, 1);
+      (shard.mesh.material as THREE.MeshBasicMaterial).opacity = t * 0.95;
+      if (shard.life <= 0) shard.mesh.visible = false;
+    }
+    if (this.coreLife > 0) {
+      this.coreLife -= dt;
+      const t = Math.max(0, this.coreLife / 0.22);
+      this.core.scale.setScalar(0.5 + (1 - t) * 1.4);
+      (this.core.material as THREE.MeshBasicMaterial).opacity = t * 0.95;
+      if (this.coreLife <= 0) this.core.visible = false;
+    }
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      const amp = this.shake * 0.14;
+      this.camera.position.x = this.scrollX + (Math.random() - 0.5) * amp;
+      this.camera.position.y = 0.25 + this.scrollY + (Math.random() - 0.5) * amp;
+      this.camera.lookAt(this.scrollX, 0.25 + this.scrollY, 0);
     }
   }
 

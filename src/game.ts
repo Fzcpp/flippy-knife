@@ -409,7 +409,7 @@ export class Game {
       const wobble = this.wobbles[i];
       wobble.left -= dt;
       const k = Math.max(0, wobble.left / 0.45);
-      wobble.obj.rotation.z = wobble.base + Math.sin((0.45 - wobble.left) * 38) * 0.1 * k;
+      wobble.obj.rotation.z = wobble.base + Math.sin((0.45 - wobble.left) * 38) * 0.035 * k;
       if (wobble.left <= 0) {
         wobble.obj.rotation.z = wobble.base;
         this.wobbles.splice(i, 1);
@@ -659,8 +659,8 @@ export class Game {
     this.lands++;
     this.leftSurface = false;
     this.audio.play('stick');
-    this.stage.impactFlash(pos);
-    this.stage.burst(pos, chipColor, 18, 3.2);
+    this.stage.impact(pos);
+    this.stage.burst(pos, chipColor, 22, 3.4);
     this.onEvent({ type: 'stick', points, flips: this.flips, pos });
     this.phase = 'failing';
     this.timer = 0.32;
