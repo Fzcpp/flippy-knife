@@ -216,7 +216,10 @@ export class Game {
       x: dir.x * speed / weight * (this.mode === 'combo' ? 0.2 : 1),
       y: Math.max(1.5, dir.y * speed / weight),
     };
-    const omega = -(PHYSICS.spinBase + mag * PHYSICS.spinScale) * (0.85 + flick * 0.5) / weight;
+    // 旋转方向跟随刀柄倾斜：柄朝左倒就逆时针甩出，柄朝右倒就顺时针，避免刀刃往木桩里别。
+    const lean = Math.sin(this.angle);
+    const spinSign = Math.abs(lean) < 0.05 ? -1 : -Math.sign(lean);
+    const omega = spinSign * (PHYSICS.spinBase + mag * PHYSICS.spinScale) * (0.85 + flick * 0.5) / weight;
     return { vel, omega };
   }
 
