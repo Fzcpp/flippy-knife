@@ -203,24 +203,23 @@ export class Game {
 
 
   private launchParams(flick = 0.25): { vel: Vec2; omega: number } {
-    const dx = this.dragEnd.x - this.dragStart.x;
-    const dy = this.dragEnd.y - this.dragStart.y;
-    const len = Math.hypot(dx, dy);
-    const mag = clamp(len, 0, PHYSICS.maxDrag);
-    const dir = len > 0.001 ? { x: dx / len, y: dy / len } : { x: 0.1, y: 1 };
-    // 甩得越快，初速度和角速度越大；重刀需要更用力才能完成一圈。
-    const boost = 0.9 + flick * 0.35;
-    const speed = Math.min(PHYSICS.maxSpeed, mag * PHYSICS.forceScale * boost);
+    // 以准星（手指当前位置）为抛物线顶点反算初速度，虚线正好连到圆圈。
+    const dx = this.dragEnd.x - this.pos.x;
+    const dy = this.dragEnd.y - this.pos.y;
+    const height = clamp(dy, 0.25, 6);
+    const vy = Math.sqrt(2 * PHYSICS.gravity * height);
+    const tApex = Math.max(0.2, vy / PHYSICS.gravity);
+    let vx = dx / tApex;
+    const speed = Math.hypot(vx, vy);
+    if (speed > PHYSICS.maxSpeed) vx *= PHYSICS.maxSpeed / speed;
+
+    const mag = Math.hypot(dx, dy);
     const weight = Math.sqrt(this.knife.weight);
-    const vel = {
-      x: dir.x * speed / weight * (this.mode === 'combo' ? 0.2 : 1),
-      y: Math.max(1.5, dir.y * speed / weight),
-    };
-    // 旋转方向跟随刀柄倾斜：柄朝左倒就逆时针甩出，柄朝右倒就顺时针，避免刀刃往木桩里别。
+    // 甩动速度只影响旋转快慢，不改变已经瞄准好的抛物线。
     const lean = Math.sin(this.angle);
     const spinSign = Math.abs(lean) < 0.05 ? -1 : -Math.sign(lean);
     const omega = spinSign * (PHYSICS.spinBase + mag * PHYSICS.spinScale) * (0.85 + flick * 0.5) / weight;
-    return { vel, omega };
+    return { vel: { x: vx, y: vy }, omega };
   }
 
   pointerDown(world: Vec2): void {
