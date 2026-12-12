@@ -33,7 +33,7 @@
 
 ```powershell
 npm install
-npm run models     # 只有修改 .forma 源文件时才需要（全局 forma）
+npm run models     # 只有修改 .forma 源文件时才需要（全局 sculta）
 npm run build      # esbuild src/main.ts -> dist/game.js
 npm run stage      # game.html + styles.css + game.js + GLB -> site/
 npm run check      # build + stage
@@ -49,7 +49,7 @@ python -m http.server 8765 --directory site --bind 127.0.0.1
 
 ## 素材与版权
 
-《Flippy Knife》原作版权归 Beresnev Games 所有。本项目为非官方、非商业的同人学习项目，不使用原作的图片、音频、字体、代码或关卡资源。八把飞刀由 `forma` 源文件生成，场景、界面与音效全部在运行时程序化生成。
+《Flippy Knife》原作版权归 Beresnev Games 所有。本项目为非官方、非商业的同人学习项目，不使用原作的图片、音频、字体、代码或关卡资源。八把飞刀由 `sculta` 源文件生成，场景、界面与音效全部在运行时程序化生成。
 
 ## 部署
 

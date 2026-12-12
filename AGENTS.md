@@ -8,7 +8,7 @@
 
 - 运行时 UI 与文案保持全中文；英文只用于 `FLIPPY KNIFE` 等品牌装饰。
 - 只使用原创或程序生成资产；不引入外部 CDN、字体、贴图、音频或原作素材。
-- 飞刀模型在 `assets/models/src/knife_*.forma` 维护，用全局 `forma` 导出 GLB；已提交的 GLB 是运行时资产，CI 不需要 forma。
+- 飞刀模型在 `assets/models/src/knife_*.forma` 维护，用全局 `sculta` 导出 GLB；已提交的 GLB 是运行时资产，CI 不需要 sculta。
 - 部署在总站 `/lowpoly-game/games/flippy-knife/`，所有运行时资源用相对路径。
 - 返回总站只通过 `postMessage({ type: 'lowpoly:exit', game: 'flippy-knife' })`，不碰 `window.top`；开局可用时发 `lowpoly:ready`。
 - 音频必须在用户手势后初始化。
