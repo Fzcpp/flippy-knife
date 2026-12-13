@@ -367,4 +367,6 @@ kbd {
   .btn kbd { display: none; }
   /* 刀刃图标的发光阴影在竖屏绘制端会被放大成遮挡卡片的黑块：关阴影、只留刀身 */
   .knife-card-icon { box-shadow: none; }
+  /* .btn 未设 display 时按钮内容量高为 0（文字溢出到按钮外）：统一 inline-flex 居中（同 .btn-start 的正常路径） */
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; }
 }
