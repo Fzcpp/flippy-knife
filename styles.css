@@ -338,3 +338,31 @@ kbd {
   .mode-card { min-height: 96px; }
   .controls { display: none; }
 }
+
+/* ================= 微信小游戏竖屏（390×844） =================
+   桌面宽幅布局在竖屏会横向溢出：主容器显式锁宽、网格项允许收缩、标题字号收小。
+   媒体查询在构建期按 390 视口求值（见 typora build-game --viewport）。 */
+@media (max-width: 480px) {
+  .screen { padding: 16px 12px; }
+  .start-inner { width: 100%; max-width: 366px; gap: 16px; padding: 10px 0; }
+  .brand, .mode-grid, .start-row, .controls, .start-foot { width: 100%; }
+  .game-title { font-size: 44px; gap: 10px; }
+  .title-slash { height: 40px; }
+  .lead { font-size: 13px; }
+  .mode-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .mode-card { min-width: 0; min-height: 104px; padding: 12px; }
+  .knife-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .knife-card { min-width: 0; }
+  /* 块级堆叠替代 flex 列：内核对 flex 列里的 button 项量高会返回 0/NaN（桌面行布局不走此路） */
+  .start-row { display: block; }
+  .btn-start { display: block; width: 100%; min-height: 52px; font-size: 17px; margin-bottom: 12px; }
+  .knife-pick { display: flex; width: 100%; }
+  .controls { gap: 6px; }
+  .controls li { font-size: 12px; }
+  .panel { width: 100%; max-width: 366px; }
+  .panel-actions-row { flex-wrap: wrap; }
+  .hud { padding: 10px 12px; }
+  /* 触摸优先：藏掉键盘提示（空格/Esc/M 与 Enter 角标） */
+  .controls li:last-child { display: none; }
+  .btn kbd { display: none; }
+}
